@@ -1,0 +1,3842 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="description" content="天嶺の二冠 ― 高低差のある3Dターン制ストラテジー。Three.js をCDNから読み込みます。">
+<title>天嶺の二冠 ― 3D高低差ターン制ストラテジー</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{
+  color-scheme:dark;--ink:#080f1a;--panel:#101d2c;--line:#2e455c;--gold:#e8c274;--muted:#9db1c2;
+  --blue:#5fb0e8;--red:#ef8272;--ok:#74e39b;--warn:#f5c96a;
+}
+html,body{height:100%;-webkit-text-size-adjust:100%}
+body{
+  margin:0;background:#080f1a;color:#e9eef2;overflow:hidden;overscroll-behavior:none;
+  font-family:"Hiragino Kaku Gothic ProN","Yu Gothic UI","Meiryo",system-ui,sans-serif;
+  touch-action:none;-webkit-user-select:none;user-select:none;
+}
+#view{position:fixed;inset:0;display:block;width:100%;height:100%;z-index:0;touch-action:none}
+/* ---------- 共通パネル ---------- */
+.panel{
+  background:linear-gradient(150deg,rgba(20,34,50,.93),rgba(11,21,33,.9));
+  border:1px solid rgba(90,120,148,.42);border-radius:11px;
+  box-shadow:0 6px 22px rgba(0,0,0,.42),inset 0 1px rgba(255,255,255,.06);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+}
+/* ---------- HUD ---------- */
+#hud{
+  position:fixed;left:0;right:0;top:0;z-index:6;display:flex;gap:6px;align-items:stretch;
+  padding:6px 8px;padding-top:calc(6px + env(safe-area-inset-top));pointer-events:none;
+}
+#hud>*{pointer-events:auto}
+.side{flex:1 1 0;min-width:0;padding:6px 9px;font-size:11px;line-height:1.35}
+.side.p{border-left:3px solid var(--blue)}
+.side.e{border-left:3px solid var(--red)}
+.side.active{box-shadow:0 0 0 1px rgba(120,190,230,.5) inset,0 6px 22px rgba(0,0,0,.42)}
+.sname{font-weight:700;font-size:11px;letter-spacing:.04em;opacity:.92}
+.stats{display:flex;gap:8px;flex-wrap:wrap;margin-top:2px;color:#adc0d6;font-variant-numeric:tabular-nums}
+.stats b{color:#f2f6f9;font-weight:700}
+.bar{height:5px;background:rgba(6,12,20,.85);border-radius:3px;overflow:hidden;margin-top:4px}
+.bar>i{display:block;height:100%;border-radius:3px;transition:width .25s}
+.side.p .bar>i{background:linear-gradient(90deg,#2f7fba,#84c8ef)}
+.side.e .bar>i{background:linear-gradient(90deg,#b8514a,#f0a086)}
+#mid{flex:0 0 auto;display:flex;flex-direction:column;gap:1px;align-items:center;justify-content:center;min-width:104px;padding:5px 9px}
+#turnNo{font-size:12px;font-weight:800;color:#f3d79c;white-space:nowrap}
+#phase{font-size:10px;color:#a9bcc9;white-space:nowrap}
+#stageName{font-size:10px;color:#7f95ab;white-space:nowrap;max-width:150px;overflow:hidden;text-overflow:ellipsis}
+/* ---------- 右下：カメラ操作 ---------- */
+#camBox{position:fixed;right:8px;bottom:calc(104px + env(safe-area-inset-bottom));z-index:6;display:flex;flex-direction:column;gap:5px}
+#camBox button{width:40px;height:36px;font-size:14px;padding:0;line-height:1}
+/* ---------- ミニマップ ---------- */
+#mini{position:fixed;right:8px;top:calc(74px + env(safe-area-inset-top));z-index:6;padding:5px;border-radius:10px}
+#miniCv{display:block;width:104px;height:104px;border-radius:6px;cursor:crosshair;image-rendering:pixelated}
+/* ---------- 情報カード ---------- */
+#card{position:fixed;left:8px;bottom:calc(104px + env(safe-area-inset-bottom));z-index:6;max-width:262px;padding:8px 10px;font-size:11px;line-height:1.5;display:none}
+#card.on{display:block}
+#card h4{margin:0 0 3px;font-size:12px;color:#f2d79c}
+#card .kv{display:flex;gap:7px;flex-wrap:wrap;color:#adc0d6}
+#card .kv b{color:#eaf1f6}
+#card .tip{margin-top:5px;color:#8fb8d6;font-size:10.5px;line-height:1.45}
+/* ---------- ホバーチップ ---------- */
+#tip{position:fixed;z-index:7;pointer-events:none;display:none;padding:5px 8px;font-size:10.5px;line-height:1.45;max-width:210px;border-radius:9px}
+#tip.on{display:block}
+/* ---------- 3D上のフローティングラベル ---------- */
+#labels{position:fixed;inset:0;z-index:5;pointer-events:none;overflow:hidden}
+.lbl{
+  position:absolute;transform:translate(-50%,-50%);font-weight:800;font-size:15px;color:#fff;white-space:nowrap;
+  text-shadow:0 0 5px #000,0 2px 2px #000;animation:lblpop 1s ease-out forwards;
+}
+.lbl.dmg{color:#ffd0c4}.lbl.heal{color:#a8f3c8}.lbl.cap{color:#ffe6a8}.lbl.kill{color:#ffb0a0;font-size:17px}
+@keyframes lblpop{0%{opacity:0;transform:translate(-50%,-30%) scale(.65)}18%{opacity:1}100%{opacity:0;transform:translate(-50%,-190%) scale(1.12)}}
+/* ---------- ログ ---------- */
+#log{
+  position:fixed;left:50%;transform:translateX(-50%);bottom:calc(72px + env(safe-area-inset-bottom));z-index:5;
+  width:min(480px,calc(100% - 130px));padding:4px 10px;font-size:11px;line-height:1.4;color:#b3c4d4;
+  border-radius:9px;display:flex;flex-direction:column;gap:1px;pointer-events:none;text-align:center;
+}
+#log div:nth-child(2){opacity:.5}
+#log div:nth-child(3){opacity:.28}
+/* ---------- ボタン ---------- */
+button{
+  font-family:inherit;font-size:13px;font-weight:700;color:#eaf0f4;
+  background:linear-gradient(180deg,#2e4a5e,#1e3446);border:1px solid #46617a;
+  border-radius:9px;padding:9px 12px;cursor:pointer;min-height:40px;box-shadow:0 2px 6px rgba(0,0,0,.28);
+  transition:transform .08s ease,background .15s ease,border-color .15s ease,box-shadow .15s ease;
+}
+button:hover:not([disabled]){border-color:#688fb0;box-shadow:0 3px 10px rgba(0,0,0,.38)}
+button:active{transform:translateY(1px);background:#375a70}
+button[disabled]{opacity:.38;cursor:default;transform:none}
+button.mini{font-size:11px;font-weight:600;padding:8px 9px;min-height:36px;background:linear-gradient(180deg,#20374a,#152838);border-color:#35506a}
+button.mini.off{opacity:.62;color:#93a8bc}
+button.big{background:linear-gradient(180deg,#2f7f5c,#1c5741);border-color:#5fa883}
+button.big.ready-pulse{animation:endpulse 1.8s ease-in-out infinite}
+@keyframes endpulse{0%,100%{box-shadow:0 2px 6px rgba(0,0,0,.28),0 0 0 0 rgba(116,227,155,.45)}50%{box-shadow:0 2px 12px rgba(70,190,130,.5),0 0 0 4px rgba(116,227,155,0)}}
+button.rec{padding:6px 8px;min-height:44px;min-width:46px;background:linear-gradient(180deg,#20374a,#152838);border-color:#35506a;line-height:1.05;border-radius:10px}
+button.rec b{display:block;font-size:14px}
+button.rec i{display:block;font-style:normal;font-size:9px;color:#c9dae8;opacity:.85;margin-top:1px}
+button.rec span{display:block;font-size:10px;font-weight:700;color:var(--gold);margin-top:1px}
+button.rec.on{background:linear-gradient(180deg,#3d7a52,#28583c);border-color:#a6cf92;color:#fff;box-shadow:0 0 10px rgba(130,210,150,.35)}
+button.rec[disabled]{opacity:.34}
+select{
+  font-family:inherit;font-size:11px;color:#d9e4ea;background:#17293a;border:1px solid #35506a;
+  border-radius:8px;padding:8px 6px;min-height:36px;
+}
+/* ---------- 操作バー ---------- */
+#bar{
+  position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;gap:6px;align-items:center;flex-wrap:wrap;
+  padding:6px 8px;padding-bottom:calc(6px + env(safe-area-inset-bottom));
+  background:linear-gradient(180deg,rgba(14,26,39,.7),rgba(8,16,26,.95));border-top:1px solid rgba(80,110,136,.4);
+  backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);
+}
+#recruits{display:flex;gap:5px;flex-wrap:wrap}
+.spacer{flex:1 1 auto;min-width:2px}
+#saveTag{font-size:10px;color:#82e5ac;opacity:0;transition:opacity .3s;white-space:nowrap}
+#saveTag.on{opacity:.9}
+/* ---------- オーバーレイ ---------- */
+.overlay{position:fixed;inset:0;z-index:20;background:rgba(4,9,18,.86);display:flex;align-items:center;justify-content:center;padding:14px;overflow:auto}
+.sheet{max-width:480px;width:100%;padding:18px 20px;border-radius:16px;max-height:calc(100dvh - 28px);overflow:auto;
+  background:linear-gradient(150deg,#1a2c3e,#0e1a27);border:1px solid #45607a;box-shadow:0 18px 50px rgba(0,0,0,.6)}
+.sheet h2{margin:0 0 10px;font-size:17px;color:#f0d79f}
+.sheet h3{margin:14px 0 6px;font-size:13px;color:var(--gold)}
+.sheet p,.sheet li{font-size:12.5px;line-height:1.7;color:#c5d5e6;margin:4px 0}
+.sheet ul{margin:4px 0;padding-left:18px}
+.sheet .kbd{padding:1px 5px;border:1px solid #4b657e;border-radius:5px;background:#152838;font-size:11px}
+table{width:100%;border-collapse:collapse;font-size:11px;margin-top:4px}
+th,td{padding:4px 3px;text-align:center;border-bottom:1px solid rgba(70,100,130,.35)}
+th{color:#93abc4;font-weight:600}
+.rowbtn{display:flex;gap:6px;margin-top:14px;flex-wrap:wrap}
+.rowbtn button{flex:1 1 120px}
+.hidden{display:none!important}
+#bigResult{font-size:26px;letter-spacing:.07em;margin-bottom:4px}
+.legend{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;font-size:10.5px;color:#adc0d6}
+.legend span{display:inline-flex;align-items:center;gap:4px}
+.legend i{width:11px;height:11px;border-radius:3px;display:inline-block;border:1px solid rgba(255,255,255,.22)}
+/* ---------- ステージ一覧 ---------- */
+.stgrid{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+button.stcard{display:flex;gap:9px;align-items:center;text-align:left;width:100%;padding:9px 10px;min-height:52px;
+  background:linear-gradient(150deg,#152437,#101c2b);border:1px solid #2c4460;border-radius:11px;font-weight:600}
+button.stcard .num{flex:0 0 auto;width:22px;height:22px;border-radius:6px;background:#1e3350;display:flex;align-items:center;
+  justify-content:center;font-size:11px;font-weight:800;color:#a2badb}
+button.stcard .txt{flex:1 1 auto;min-width:0}
+button.stcard .nm{display:block;font-size:13px;font-weight:700;color:#e8eff8}
+button.stcard .ds{display:block;font-size:10.5px;font-weight:500;color:#8fa8c4;line-height:1.4;margin-top:2px}
+button.stcard .bd{flex:0 0 auto;font-size:10px;font-weight:700;color:var(--gold);white-space:nowrap;text-align:right}
+button.stcard .sz{display:inline-block;margin-left:6px;padding:2px 6px;border:1px solid #44607c;border-radius:999px;color:#d9c392;font-size:9px;white-space:nowrap}
+button.stcard[disabled]{opacity:.4}
+button.stcard.cur{border-color:#5aa9e6;box-shadow:0 0 0 1px #2c5378 inset}
+.note{font-size:10.5px;color:#8296ae;line-height:1.5;margin-top:10px}
+/* ---------- 起動／エラー ---------- */
+#loadOv .sheet{text-align:center}
+.spin{width:34px;height:34px;margin:0 auto 12px;border-radius:50%;border:3px solid rgba(255,255,255,.16);border-top-color:var(--gold);animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+#errBox{margin-top:10px;padding:8px 10px;border-radius:9px;background:rgba(120,40,40,.28);border:1px solid rgba(220,120,110,.45);
+  font-size:11px;color:#f0cfc9;text-align:left;word-break:break-all;line-height:1.5}
+/* ---------- 狭い画面 ---------- */
+@media (max-width:560px){
+  .side{padding:4px 6px;font-size:10px}
+  .stats{gap:5px}
+  #mid{min-width:78px;padding:4px 6px}
+  #stageName{max-width:90px}
+  #hud{gap:4px;padding:4px 5px calc(4px) calc(5px);padding-top:calc(4px + env(safe-area-inset-top))}
+  #bar{gap:4px;padding:5px 5px calc(5px + env(safe-area-inset-bottom))}
+  button{font-size:12px;padding:8px 8px;min-height:38px;border-radius:8px}
+  button.rec{min-width:40px;padding:5px 5px;min-height:40px}
+  button.rec b{font-size:13px}
+  button.big{flex:1 1 78px;padding:8px 6px}
+  button.mini{font-size:10px;padding:7px 6px;min-height:34px}
+  select{font-size:10px;padding:7px 4px;min-height:34px}
+  #log{font-size:10px;bottom:calc(64px + env(safe-area-inset-bottom));width:calc(100% - 62px)}
+  #card{max-width:min(60vw,240px);bottom:calc(92px + env(safe-area-inset-bottom));font-size:10.5px}
+  #camBox{bottom:calc(92px + env(safe-area-inset-bottom));gap:4px}
+  #camBox button{width:34px;height:31px;font-size:12px}
+  #saveTag{display:none}
+  #newBtn{display:none}
+}
+@media (max-width:400px){ #mini{display:none} }
+@media (max-height:520px){
+  #log{display:none}
+  #mini{display:none}
+  #card{bottom:calc(84px + env(safe-area-inset-bottom))}
+  #camBox{bottom:calc(84px + env(safe-area-inset-bottom))}
+}
+</style>
+</head>
+<body>
+
+<canvas id="view" aria-label="3D battlefield"></canvas>
+<div id="labels"></div>
+
+<header id="hud">
+  <div class="side p panel" id="hudP"></div>
+  <div id="mid" class="panel">
+    <div id="turnNo">ターン 1</div>
+    <div id="phase">あなたの番</div>
+    <div id="stageName"></div>
+  </div>
+  <div class="side e panel" id="hudE"></div>
+</header>
+
+<div id="mini" class="panel"><canvas id="miniCv" width="128" height="128" aria-label="minimap"></canvas></div>
+
+<div id="card" class="panel"></div>
+<div id="tip" class="panel"></div>
+
+<div id="camBox">
+  <button class="mini" id="rotL" title="←">⟲</button>
+  <button class="mini" id="camUp" title="+">＋</button>
+  <button class="mini" id="camDown" title="-">－</button>
+  <button class="mini" id="rotR" title="→">⟳</button>
+  <button class="mini" id="heatBtn" aria-pressed="false" title="h">▲</button>
+  <button class="mini" id="camReset" title="reset">◎</button>
+</div>
+
+<div id="log" class="panel"></div>
+
+<div id="bar">
+  <div id="recruits"></div>
+  <span class="spacer"></span>
+  <button class="big" id="endBtn" data-i18n="btn_end">ターン終了</button>
+  <button class="mini" id="undoBtn" data-i18n="btn_undo">戻す</button>
+  <button class="mini" id="stageBtn" data-i18n="btn_stage">ステージ</button>
+  <button class="mini" id="helpBtn" data-i18n="btn_help">ルール</button>
+  <select id="diffSel" title="難易度">
+    <option value="easy" data-i18n="diff_easy">やさしい</option>
+    <option value="normal" selected data-i18n="diff_normal">ふつう</option>
+    <option value="hard" data-i18n="diff_hard">むずかしい</option>
+  </select>
+  <select id="langSel" title="Language">
+    <option value="ja">日本語</option>
+    <option value="en">English</option>
+    <option value="zh">中文</option>
+  </select>
+  <button class="mini" id="soundBtn" aria-pressed="true">🔊 音</button>
+  <button class="mini" id="bgmBtn" aria-pressed="true">🎵 BGM</button>
+  <button class="mini" id="newBtn" data-i18n="btn_new">再開始</button>
+  <span id="saveTag"></span>
+</div>
+
+<div class="overlay hidden" id="helpOv">
+  <div class="sheet">
+    <div id="helpBody"></div>
+    <div class="rowbtn"><button id="closeHelp" data-i18n="btn_close">閉じる</button></div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="overOv">
+  <div class="sheet" style="text-align:center">
+    <div id="bigResult"></div>
+    <p id="overMsg"></p>
+    <div class="rowbtn">
+      <button id="againBtn" data-i18n="btn_again">もう一度</button>
+      <button id="nextBtn" data-i18n="btn_next">次のステージ</button>
+      <button id="freshBtn" data-i18n="btn_fresh">同じ盤面で新しく</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="stageOv">
+  <div class="sheet">
+    <h2 data-i18n="stage_title">ステージ</h2>
+    <div id="stList" class="stgrid"></div>
+    <p class="note" id="saveNote"></p>
+    <div class="rowbtn">
+      <button class="mini" id="wipeBtn" data-i18n="btn_wipe">セーブデータを消去</button>
+      <button class="mini" id="closeStage" data-i18n="btn_close">閉じる</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="startOv">
+  <div class="sheet" style="text-align:center">
+    <h2 data-i18n="start_title">セーブデータを発見</h2>
+    <p id="startInfo"></p>
+    <div class="rowbtn">
+      <button class="big" id="resumeBtn" data-i18n="btn_continue">つづける</button>
+      <button id="restartBtn" data-i18n="btn_newgame">はじめから</button>
+    </div>
+    <div class="rowbtn"><button class="mini" id="pickStageBtn" data-i18n="btn_pickstage">ステージを選ぶ</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="loadOv">
+  <div class="sheet">
+    <div class="spin" id="loadSpin"></div>
+    <h2 id="loadTitle" style="text-align:center">天嶺の二冠</h2>
+    <p id="loadMsg" style="text-align:center">3Dライブラリ（Three.js）をネットワークから読み込み中…</p>
+    <div id="errBox" class="hidden"></div>
+    <div class="rowbtn"><button class="hidden" id="retryBtn" data-i18n="btn_retry">再読み込み</button></div>
+  </div>
+</div>
+
+<script type="module">
+/* =====================================================================
+   天嶺の二冠（Skyridge Crowns）  3D高低差ターン制ストラテジー
+   Two Crowns の改良版。盤面を立体化し、高低差・崖・射線を戦略要素にした。
+   3Dライブラリ（Three.js）は CDN から動的に読み込む。
+   ===================================================================== */
+
+/* ---------- 0. 3Dライブラリをネットワークから取得 ---------- */
+const LIB_URLS=[
+  'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js',
+  'https://unpkg.com/three@0.187.0/build/three.module.js',
+  'https://esm.sh/three@0.187.0'
+];
+let THREE=null, LIB_ERR=null;
+function loadFail(msg){
+  const ov=document.getElementById('loadOv'), sp=document.getElementById('loadSpin'),
+        ms=document.getElementById('loadMsg'), eb=document.getElementById('errBox'),
+        rb=document.getElementById('retryBtn');
+  if(sp) sp.style.display='none';
+  if(ms) ms.textContent=msg;
+  if(eb){ eb.classList.remove('hidden'); eb.textContent=(LIB_ERR?(LIB_ERR.message||String(LIB_ERR)):''); }
+  if(rb){ rb.classList.remove('hidden'); rb.addEventListener('click',function(){ location.reload(); }); }
+}
+for(let i=0;i<LIB_URLS.length;i++){
+  try{
+    const mod=await import(LIB_URLS[i]);
+    if(mod&&mod.WebGLRenderer){ THREE=mod; break; }
+  }catch(e){ LIB_ERR=e; }
+}
+if(!THREE){
+  loadFail('3Dライブラリを取得できませんでした。ネットワーク接続を確認して再読み込みしてください。');
+  throw new Error('three.js load failed');
+}
+
+/* ---------- 1. 多言語 ---------- */
+let LANG='ja';
+const I18N={
+ja:{
+  app_title:'天嶺の二冠 ― 3D高低差ターン制ストラテジー',
+  btn_end:'ターン終了', btn_undo:'戻す', btn_help:'ルール', btn_new:'再開始', btn_close:'閉じる',
+  btn_stage:'ステージ', btn_continue:'つづける', btn_newgame:'はじめから', btn_pickstage:'ステージを選ぶ',
+  btn_again:'もう一度', btn_next:'次のステージ', btn_fresh:'同じ盤面で新しく', btn_wipe:'セーブデータを消去',
+  btn_retry:'再読み込み', snd_btn:'音', snd_on:'効果音：ON（タップでOFF）', snd_off:'効果音：OFF（タップでON）',
+  bgm_btn:'BGM', bgm_on:'BGM：ON（タップでOFF）', bgm_off:'BGM：OFF（タップでON）',
+  stage_title:'ステージ', start_title:'セーブデータを発見',
+  load_title:'天嶺の二冠', load_msg:'3Dライブラリ（Three.js）をネットワークから読み込み中…',
+  hud_you:'自軍（青）', hud_foe:'敵軍（赤）', sideP:'自軍', sideE:'敵軍',
+  k_coins:'資金', k_units:'兵', k_villages:'村', k_shrines:'望楼', k_base:'本営',
+  turn_n:'ターン {n}', phase_you:'あなたの番', phase_enemy:'敵軍の番…', phase_over:'決着',
+  won:'勝 利', lost:'敗 北', over_line:'{reason}（{n} ターン）',
+  saved:'保存しました', wipe_done:'セーブを消去しました',
+  save_note:'進行状況はこの端末の中（ブラウザの保存領域）に自動保存されます。ネットワークへは送信しません。',
+  start_info:'{stage}／{turn}ターン目', locked:'未開放', cleared:'クリア済み', best:'最短 {n} ターン',
+  now:'進行中', locked_note:'前のステージに勝つと次のステージが解禁されます。',
+  diff_easy:'やさしい', diff_normal:'ふつう', diff_hard:'むずかしい',
+  u_ho:'歩兵', u_yu:'弓兵', u_ki:'騎兵', u_ya:'槍兵', u_mi:'山岳兵',
+  ug_ho:'歩', ug_yu:'弓', ug_ki:'騎', ug_ya:'槍', ug_mi:'山',
+  d_ho:'扱いやすい主力', d_yu:'遠隔・射線が必要', d_ki:'速いが山と上り坂が苦手', d_ya:'騎兵を砕く壁',
+  d_mi:'崖を越える山岳の精鋭',
+  tg_plain:'平野', tg_forest:'森', tg_mountain:'山', tg_water:'水', tg_village:'村', tg_shrine:'望楼', tg_base:'本営',
+  th_unit:'兵科', th_cost:'費用', th_move:'移動', th_range:'射程', th_atk:'攻撃', th_hp:'HP', th_climb:'登崖',
+  st_hill:'丘の戦場', d_hill:'なだらかな丘と谷（毎回自動生成）',
+  st_river:'断絶の河谷', d_river:'深い河谷を2つの橋が結ぶ',
+  st_spires:'尖峰の森', d_spires:'突き出た尖峰が射線を遮る',
+  st_ridge:'天嶺の隘路', d_ridge:'切り立った稜線、開くのは隘路だけ',
+  st_terrace:'段丘の村々', d_terrace:'段差の田畑と村。資金勝負',
+  st_canyon:'峡谷の回廊', d_canyon:'断崖に挟まれた谷。山岳兵が鍵',
+  log_start:'戦闘開始。高みを制し、敵本営を落とせ。',
+  log_income:'{side}の収入 +{inc}（資金 {coins}）',
+  log_undo:'一手戻した',
+  log_base_fall:'{w}が{l}本営を落とした',
+  log_elim:'{l}は戦える兵をすべて失った',
+  log_hit:'{a}の{au} → {d}の{du} に {dmg} ダメージ',
+  log_kill:'{d}の{du}を撃破！',
+  log_counter:'反撃 {dmg} ダメージ',
+  log_died:'{s}の{u}が撃破された',
+  log_basehit:'{s}の{u}が{foe}本営を攻撃（-{dmg} / 残 {left}）',
+  log_capture:'{u}が{name}を占領した（{s}）',
+  log_summon:'{u}を配置した（残り資金 {coins}）',
+  log_summon_foe:'{s}が{u}を配置',
+  log_nocoins:'資金が足りない（{u}に{cost}必要）',
+  log_cap:'兵数が上限です',
+  log_blocked:'崖が高すぎて登れない（山岳兵なら越えられる）',
+  log_attrition:'{side}の本営は補給が途絶えて-{dmg}（残 {left}）',
+  c_terr:'地形', c_height:'高さ', c_cover:'防御', c_hg:'高み', c_climb:'登れる崖', c_move:'移動',
+  c_atk:'攻撃', c_range:'射程', c_hp:'HP', c_cost:'費用', c_unit:'兵科',
+  hg_up:'高みボーナス +{p}%', hg_down:'低地ペナルティ {p}%', hg_even:'高さは互角',
+  card_move:'緑のマスへ移動／黄色の兵を攻撃', card_summon:'光るマスに配置', card_spent:'この兵は行動済み',
+  tip_rot:'ドラッグで回転・ホイールでズーム・右ドラッグで平行移動',
+  tip_cliff:'崖（2段差）：騎兵・步兵・弓兵・槍兵は越えられない',
+  tip_shrine:'望楼：占領すると +3 の収入、高い防御と見晴らし',
+  tip_los:'射線：中間の地形が2段以上高いと遠隔攻撃は届かない',
+  heat_on:'段差表示：ON', heat_off:'段差表示：OFF',
+  help_html:'<h2>遊び方</h2><p>立体化した戦場で青軍（あなた）と赤軍（CPU）が争うターン制ストラテジーです。<b>高低差</b>がこのゲームの中心要素になります。</p><h3>勝利条件</h3><ul><li>敵の<b>本営</b>を破壊する。13ターン目から本営へのダメージが2倍、25ターン目から3倍…と増加。30ターン目以降は<b>兵へのダメージ</b>も増える（最大約3.5倍）ので、膠着すれば消耗戦で決着します。さらに<b>35ターン目以降</b>はどちらの本営も毎ターン少しずつ削られていくため、自陣に引っ込んだままでも自滅します。</li><li>または、敵が兵を1つも持たず、新兵を調達する資金もない状態にする。</li></ul><h3>高低差のルール</h3><ul><li><b>高さボーナス</b>：相手より高いマスから攻撃すると1段ごとに与ダメージが<b>+11%</b>。逆に低い位置から撃つと<b>-11%</b>（最小80%まで）。守るときは高いほど有利です。</li><li><b>移動</b>：1段上がるごとに移動力+1を消費します（騎兵は+2）。<b>2段以上の段差は崖</b>で、通常の兵は登れません。降りるのも同じ段差までです。</li><li><b>山岳兵</b>：2段の崖まで越えられ、山でも移動力1で歩けます。峡谷や段丘では決定的な差になります。</li><li><b>射線</b>：弓兵の遠隔攻撃は、中間の地形が射手と目標より2段以上高いと遮られます。山岳兵や騎兵など近接兵には影響ありません。</li><li><b>見晴らし</b>：高さ3以上のマスにいる弓兵は射程が+1になります。</li><li><b>下り突撃</b>：騎兵が1段以上高い位置から攻撃すると、与ダメージがさらに+20%。</li><li><b>望楼</b>：高所の要地。占領すると収入+3・防御に優れ、弓兵は射程+1の見晴らしを得ます。</li></ul><h3>1ターンの流れ</h3><ul><li>開始時に<b>資金</b>が入ります（本営＋5、村+2、望楼+3、8ターンごとに+1）。自軍の村・望楼・本営にいる兵はHPが3回復します。</li><li>兵は1ターンに「移動→攻撃」または「攻撃のみ」。同じ兵は1回だけ動けます。</li><li><b>採用</b>は自軍本営マス・その隣接マス、占領済みの村で行えます（配置したターンは動けません）。</li></ul><h3>兵科</h3>{units}<p>騎兵は歩兵に強いが<b>槍兵にとても弱い</b>。山岳兵は騎兵と弓兵に強く、槍兵には弱いです。弓兵は遠隔攻撃で反撃を受けません。</p><p>隣接して攻撃すると、生き残った相手から<b>同じ強さの反撃</b>を受けます。高い地形で撃ち返すのが定石です。</p><h3>地形</h3><ul><li>森（移動2・防御+2）、山（移動3・防御+3・騎兵は入れない）、水は渡れません。</li><li>村（+2収入）と望楼（+3収入）は、兵が乗ると自軍のものです。</li></ul><div class="legend">{legend}</div><h3>視点の操作</h3><ul><li>ドラッグ＝回転／ホイール・ピンチ＝ズーム／右ドラッグ（二本指）＝平行移動。</li><li>右下のボタンで回転・ズーム・視点リセット。<b>▲</b>ボタンは段差を色で表示する切り替えです。</li><li>キーボード：スペース=ターン終了／U=戻す／Esc=解除／Q・E=回転／矢印=平行移動。</li></ul><h3>難易度</h3><ul><li><b>やさしい</b>：敵の資金が少なく、時々うっかり手を打ちます。</li><li><b>ふつう</b>：敵は少し潤沢な資金で、たまに失敗します。</li><li><b>むずかしい</b>：敵の資金は約1.6倍。ミスをせず、高みをとり本営への迂回も狙います。</li></ul><h3>ステージと保存</h3><ul><li>「ステージ」で戦場を選べます。勝つと次のステージが解禁されます。</li><li>進行状況は<b>この端末の中（ブラウザの保存領域）</b>に自動保存されます。</li></ul>'
+},
+en:{
+  app_title:'Skyridge Crowns ― 3D Height Tactics',
+  btn_end:'End turn', btn_undo:'Undo', btn_help:'Rules', btn_new:'Restart', btn_close:'Close',
+  btn_stage:'Stages', btn_continue:'Continue', btn_newgame:'Start over', btn_pickstage:'Choose a stage',
+  btn_again:'Play again', btn_next:'Next stage', btn_fresh:'New game here', btn_wipe:'Delete saved game',
+  btn_retry:'Reload', snd_btn:'Sound', snd_on:'Sound effects: on (tap to mute)', snd_off:'Sound effects: off (tap to unmute)',
+  bgm_btn:'BGM', bgm_on:'Music: on (tap to mute)', bgm_off:'Music: off (tap to unmute)',
+  stage_title:'Stages', start_title:'Saved game found',
+  load_title:'Skyridge Crowns', load_msg:'Loading the 3D library (Three.js) from the network…',
+  hud_you:'Your army (blue)', hud_foe:'Enemy (red)', sideP:'Your', sideE:'Enemy',
+  k_coins:'Coin', k_units:'Units', k_villages:'Villages', k_shrines:'Spires', k_base:'Base',
+  turn_n:'Turn {n}', phase_you:'Your turn', phase_enemy:'Enemy thinking…', phase_over:'Over',
+  won:'VICTORY', lost:'DEFEAT', over_line:'{reason} ({n} turns)',
+  saved:'Saved', wipe_done:'Saved game deleted',
+  save_note:'Progress is saved automatically in this browser on this device. Nothing is sent over the network.',
+  start_info:'{stage} / turn {turn}', locked:'Locked', cleared:'Cleared', best:'Best {n} turns',
+  now:'In progress', locked_note:'Win a stage to unlock the next one.',
+  diff_easy:'Easy', diff_normal:'Normal', diff_hard:'Hard',
+  u_ho:'Infantry', u_yu:'Archer', u_ki:'Cavalry', u_ya:'Spears', u_mi:'Highlanders',
+  ug_ho:'I', ug_yu:'A', ug_ki:'C', ug_ya:'S', ug_mi:'H',
+  d_ho:'dependable core', d_yu:'ranged, needs line of sight', d_ki:'fast, hates hills and mountains',
+  d_ya:'cavalry breaker', d_mi:'climbs cliffs, elite in heights',
+  tg_plain:'Plain', tg_forest:'Forest', tg_mountain:'Mountain', tg_water:'Water', tg_village:'Village',
+  tg_shrine:'High spire', tg_base:'Base',
+  th_unit:'Unit', th_cost:'Cost', th_move:'Move', th_range:'Range', th_atk:'Atk', th_hp:'HP', th_climb:'Climb',
+  st_hill:'Rolling hills', d_hill:'Gentle hills and valleys (new map each game)',
+  st_river:'Broken gorge', d_river:'A deep gorge crossed by two bridges',
+  st_spires:'Spiked woods', d_spires:'Tall spires block the line of sight',
+  st_ridge:'Sky ridge pass', d_ridge:'A sheer ridge, open only at the pass',
+  st_terrace:'Terraced villages', d_terrace:'Stepped fields and villages, income fight',
+  st_canyon:'Canyon corridor', d_canyon:'Cliff walls; Highlanders hold the key',
+  log_start:'Battle begins. Take the high ground, then the enemy base.',
+  log_income:'{side} gains +{inc} coin (total {coins})',
+  log_undo:'One move undone',
+  log_base_fall:'{w} destroyed the base of {l}',
+  log_elim:'{l} has no units left to fight',
+  log_hit:'{au} of {a} hits {du} of {d} for {dmg}',
+  log_kill:'{du} of {d} destroyed!',
+  log_counter:'Counterattack {dmg}',
+  log_died:'{u} of {s} was destroyed',
+  log_basehit:'{u} of {s} strikes the {foe} base (-{dmg}, {left} left)',
+  log_capture:'{u} captured {name} for {s}',
+  log_summon:'You deploy {u} (coin left {coins})',
+  log_summon_foe:'{s} deploys a {u}',
+  log_nocoins:'Not enough coin for {u} (needs {cost})',
+  log_cap:'Army is at full size',
+  log_blocked:'The cliff is too steep (only Highlanders can pass)',
+  log_attrition:'The {side} base crumbles in the long siege (-{dmg}, {left} left)',
+  c_terr:'Terrain', c_height:'Height', c_cover:'Defence', c_hg:'Heights', c_climb:'Climbs', c_move:'Move',
+  c_atk:'Atk', c_range:'Range', c_hp:'HP', c_cost:'Cost', c_unit:'Unit',
+  hg_up:'High ground +{p}%', hg_down:'Low ground {p}%', hg_even:'Even heights',
+  card_move:'Tap a green tile to move, a yellow foe to attack', card_summon:'Tap a lit tile to deploy',
+  card_spent:'This unit has already acted',
+  tip_rot:'Drag to orbit, wheel to zoom, right-drag to pan',
+  tip_cliff:'Cliff (2 steps): infantry, archers, cavalry and spears cannot pass',
+  tip_shrine:'High spire: +3 coin while held, strong defence and vision',
+  tip_los:'Line of sight: ranged shots are blocked by ground 2+ steps taller',
+  heat_on:'Height view: on', heat_off:'Height view: off',
+  help_html:'<h2>How to play</h2><p>A turn-based tactics duel on a <b>three-dimensional</b> battlefield. Height difference is the heart of the game.</p><h3>Winning</h3><ul><li>Destroy the enemy <b>base</b>. Base damage doubles from turn 13 and triples from turn 25. From turn 30 damage to units also grows (up to about 3.5x), so stalled fronts end in attrition. From turn 35 <b>both bases also crumble a little every turn</b>, so camping at home loses too.</li><li>Or leave the enemy with no units and too little coin to recruit one.</li></ul><h3>Height rules</h3><ul><li><b>High ground</b>: attacking from above gives <b>+11%</b> damage per step of difference; attacking from below costs 11% (down to 80%). Holding the higher tile is the best armour.</li><li><b>Movement</b>: each step upward costs 1 extra movement (cavalry 2). <b>A difference of 2 or more is a cliff</b> — ordinary units can neither climb nor drop down it.</li><li><b>Highlanders</b> cross 2-step cliffs and walk mountains at cost 1. In canyons and terraces they change the war.</li><li><b>Line of sight</b>: archery is blocked when the ground between is 2+ steps taller than both shooter and target.</li><li><b>Vision</b>: an archer standing on height 3+ gains +1 range.</li><li><b>Downhill charge</b>: cavalry attacking from 1+ step higher deals a further +20%.</li><li><b>High spires</b>: capture them for +3 coin, strong defence and the archer vision bonus.</li></ul><h3>Each turn</h3><ul><li>Income arrives first (base +5, +2 per village, +3 per spire, +1 every 8 turns). Units on your own village, spire or base heal 3 HP.</li><li>A unit may move then attack, or attack only. Each unit acts once per turn.</li><li><b>Recruit</b> on your base tile, its neighbours, or villages you own (fresh units cannot act the turn they arrive).</li></ul><h3>Units</h3>{units}<p>Cavalry rides down infantry but is torn apart by <b>spears</b>. Highlanders beat cavalry and archers but fear spears. Ranged attacks draw no counterattack.</p><p>Attack a neighbour and the survivor hits back with <b>full strength</b>, so favour good terrain.</p><h3>Terrain</h3><ul><li>Forest: cost 2, defence +2. Mountain: cost 3, defence +3, cavalry cannot enter. Water cannot be crossed.</li><li>Villages (+2 coin) and spires (+3 coin) belong to whoever stands on them.</li></ul><div class="legend">{legend}</div><h3>Camera</h3><ul><li>Drag = orbit / wheel or pinch = zoom / right-drag or two fingers = pan.</li><li>Buttons at the lower right rotate, zoom and reset the view. <b>▲</b> toggles the height colouring.</li><li>Keys: Space = end turn / U = undo / Esc = deselect / Q・E = rotate / arrows = pan.</li></ul><h3>Difficulty</h3><ul><li><b>Easy</b>: the CPU is short of coin and makes careless moves.</li><li><b>Normal</b>: the CPU has somewhat more coin and slips now and then.</li><li><b>Hard</b>: the CPU earns about 1.6x, never blunders, takes the high ground and flanks your base.</li></ul><h3>Stages and saving</h3><ul><li>Open <b>Stages</b> to pick a battlefield. Win to unlock the next one.</li><li>Progress is saved automatically <b>in this browser on this device</b>.</li></ul>'
+},
+zh:{
+  app_title:'天岭二冠 ― 3D 高低差回合制策略',
+  btn_end:'结束回合', btn_undo:'撤销', btn_help:'规则', btn_new:'重新开始', btn_close:'关闭',
+  btn_stage:'关卡', btn_continue:'继续', btn_newgame:'重新开始', btn_pickstage:'选择关卡',
+  btn_again:'再来一局', btn_next:'下一关', btn_fresh:'本关新开', btn_wipe:'删除存档',
+  btn_retry:'重新加载', snd_btn:'音效', snd_on:'音效：开（点击关闭）', snd_off:'音效：关（点击开启）',
+  bgm_btn:'音乐', bgm_on:'背景音乐：开（点击关闭）', bgm_off:'背景音乐：关（点击开启）',
+  stage_title:'关卡', start_title:'发现存档',
+  load_title:'天岭二冠', load_msg:'正在从网络加载 3D 库（Three.js）…',
+  hud_you:'我方（蓝）', hud_foe:'敌军（红）', sideP:'我方', sideE:'敌军',
+  k_coins:'资金', k_units:'兵力', k_villages:'村庄', k_shrines:'望楼', k_base:'本营',
+  turn_n:'第 {n} 回合', phase_you:'你的回合', phase_enemy:'敌军行动中…', phase_over:'战斗结束',
+  won:'胜 利', lost:'失 败', over_line:'{reason}（{n} 回合）',
+  saved:'已保存', wipe_done:'存档已删除',
+  save_note:'进度会自动保存在本机的浏览器存储区，不会发送到网络。',
+  start_info:'{stage}／第 {turn} 回合', locked:'未解锁', cleared:'已通关', best:'最快 {n} 回合',
+  now:'进行中', locked_note:'通过上一关即可解锁下一关。',
+  diff_easy:'简单', diff_normal:'普通', diff_hard:'困难',
+  u_ho:'步兵', u_yu:'弓兵', u_ki:'骑兵', u_ya:'枪兵', u_mi:'山岳兵',
+  ug_ho:'步', ug_yu:'弓', ug_ki:'骑', ug_ya:'枪', ug_mi:'岳',
+  d_ho:'可靠的主力', d_yu:'远程，需要视线', d_ki:'速度快，怕山坡与山地',
+  d_ya:'击碎骑兵的墙壁', d_mi:'能翻越悬崖的山地精锐',
+  tg_plain:'平原', tg_forest:'森林', tg_mountain:'山地', tg_water:'水域', tg_village:'村庄',
+  tg_shrine:'望楼', tg_base:'本营',
+  th_unit:'兵种', th_cost:'费用', th_move:'移动', th_range:'射程', th_atk:'攻击', th_hp:'HP', th_climb:'攀岩',
+  st_hill:'丘陵战场', d_hill:'起伏的丘陵与山谷（每局生成）',
+  st_river:'断裂河谷', d_river:'深谷被两座桥连接',
+  st_spires:'尖峰森林', d_spires:'突出的尖峰遮挡视线',
+  st_ridge:'天岭隘口', d_ridge:'陡峭山脊，仅隘口可通行',
+  st_terrace:'梯田村落', d_terrace:'阶梯状田亩与村庄，比拼经济',
+  st_canyon:'峡谷走廊', d_canyon:'悬崖夹峙，山岳兵是关键',
+  log_start:'战斗开始：抢占高地，攻陷敌方本营。',
+  log_income:'{side}收入 +{inc}（资金 {coins}）',
+  log_undo:'已撤销一步',
+  log_base_fall:'{w}攻陷了{l}的本营',
+  log_elim:'{l}已无可作战的兵力',
+  log_hit:'{a}的{au} 对 {d}的{du} 造成 {dmg} 伤害',
+  log_kill:'击溃{d}的{du}！',
+  log_counter:'反击造成 {dmg} 点伤害',
+  log_died:'{s}的{u}被击溃',
+  log_basehit:'{s}的{u} 攻击{foe}本营（-{dmg}／剩余 {left}）',
+  log_capture:'{u}占领了{name}（{s}）',
+  log_summon:'部署{u}（剩余资金 {coins}）',
+  log_summon_foe:'{s}部署了{u}',
+  log_nocoins:'资金不足（{u}需要 {cost}）',
+  log_cap:'兵力已达上限',
+  log_blocked:'悬崖过高无法攀登（只有山岳兵可越过）',
+  log_attrition:'{side}本营因补给断绝而衰退（-{dmg}／剩余 {left}）',
+  c_terr:'地形', c_height:'高度', c_cover:'防御', c_hg:'高度差', c_climb:'可攀崖', c_move:'移动',
+  c_atk:'攻击', c_range:'射程', c_hp:'HP', c_cost:'费用', c_unit:'兵种',
+  hg_up:'高地加成 +{p}%', hg_down:'低地惩罚 {p}%', hg_even:'高度相同',
+  card_move:'点击绿色格移动，点击黄色敌军攻击', card_summon:'在亮格上部署', card_spent:'该兵种本回合已行动',
+  tip_rot:'拖动旋转，滚轮缩放，右键拖动平移',
+  tip_cliff:'悬崖（2 段差）：步兵、弓兵、骑兵、枪兵无法越过',
+  tip_shrine:'望楼：占领后 +3 收入，防御与视野俱佳',
+  tip_los:'视线：中间地形高出 2 段以上时远程攻击被阻挡',
+  heat_on:'高度显示：开', heat_off:'高度显示：关',
+  help_html:'<h2>玩法说明</h2><p>在<b>立体的</b>战场上，蓝军（你）与红军（电脑）对决的回合制策略游戏。<b>高低差</b>是核心要素。</p><h3>胜利条件</h3><ul><li>摧毁敌方<b>本营</b>。第13回合起对本营伤害翻倍，第25回合起三倍；第30回合起对兵伤害也逐渐提高（最多约3.5倍），僵持必以消耗战结束。此外，<b>第35回合起</b>双方本营每回合都会自行损耗，一味龟缩同样会输。</li><li>或者让敌方既无兵力，又没有足够资金招募。</li></ul><h3>高低差规则</h3><ul><li><b>高地加成</b>：从更高处攻击，每高1段伤害<b>+11%</b>；从低处攻击则 -11%（最低80%）。据高而守最为可靠。</li><li><b>移动</b>：每上升1段多消耗1点移动力（骑兵为2）。<b>2段以上的落差即为悬崖</b>，普通兵种既上不去也下不来。</li><li><b>山岳兵</b>：可越过2段悬崖，在山地也只需1点移动力。在峡谷与梯田中往往决定胜负。</li><li><b>视线</b>：弓兵的远程攻击，若中间地形比射手和目标都高2段以上即被阻挡。</li><li><b>瞭望</b>：站在高度3以上的弓兵射程 +1。</li><li><b>俯冲冲锋</b>：骑兵从1段以上的高处攻击，伤害额外 +20%。</li><li><b>望楼</b>：高处的要地，占领后收入 +3，防御出色，弓兵还可获得射程 +1。</li></ul><h3>每回合流程</h3><ul><li>回合开始获得<b>资金</b>（本营 +5，村庄 +2，望楼 +3，每 8 回合再 +1）。位于己方村庄、望楼或本营的兵种回复 3 点 HP。</li><li>每个兵种每回合可「移动后攻击」或「仅攻击」，只能行动一次。</li><li><b>招募</b>可放在本营格、其相邻格或已占领的村庄（放置当回合不能行动）。</li></ul><h3>兵种</h3>{units}<p>骑兵克制步兵，但<b>极怕枪兵</b>；山岳兵克制骑兵与弓兵，却畏惧枪兵。远程攻击不会遭到反击。</p><p>近战攻击后，存活目标会以<b>全额火力</b>反击，因此请善用地形。</p><h3>地形</h3><ul><li>森林：移动 2、防御 +2。山地：移动 3、防御 +3、骑兵不可进入。水域无法渡过。</li><li>村庄（+2 收入）与望楼（+3 收入）由站在其上的兵种占领。</li></ul><div class="legend">{legend}</div><h3>视角操作</h3><ul><li>拖动＝旋转／滚轮或双指＝缩放／右键拖动（双指）＝平移。</li><li>右下角按钮可旋转、缩放、复位视角；<b>▲</b>切换高度着色。</li><li>键盘：空格＝结束回合／U＝撤销／Esc＝取消／Q・E＝旋转／方向键＝平移。</li></ul><h3>难度</h3><ul><li><b>简单</b>：电脑资金较少且常有失误。</li><li><b>普通</b>：电脑资金较为充裕，偶尔失误。</li><li><b>困难</b>：电脑资金约为你的1.6倍，不会失误，会抢占高地并迂回突袭本营。</li></ul><h3>关卡与存档</h3><ul><li>点击「关卡」选择战场，通关后解锁下一关。</li><li>进度会自动保存在<b>本机浏览器</b>的存储区。</li></ul>'
+}
+};
+const SIDE_KEYS={a:1,d:1,s:1,foe:1,side:1,l:1,w:1}, UNIT_KEYS={au:1,du:1,u:1};
+function t(k,p){
+  const L=I18N[LANG]||I18N.ja;
+  let s=L[k]; if(s===undefined) s=I18N.ja[k]; if(s===undefined) return k;
+  if(p){
+    const q={};
+    for(const kk in p){
+      let v=p[kk];
+      if(SIDE_KEYS[kk]&&(v==='p'||v==='e')) v=sideName(v);
+      else if(UNIT_KEYS[kk]&&RULES.TYPES[v]) v=uname(v);
+      else if(typeof v==='string'&&v.charAt(0)==='@') v=t(v.slice(1));   // '@tg_village' → 地形名などへ解決
+      q[kk]=v;
+    }
+    s=s.replace(/\{(\w+)\}/g,function(m,n){ return (q[n]===undefined||q[n]===null)?m:''+q[n]; });
+  }
+  return s;
+}
+function uname(k){ return t('u_'+k); }
+function uglyph(k){ return t('ug_'+k); }
+function tname(tt){ return t('tg_'+tt); }
+function diffLabel(d){ return t('diff_'+d); }
+function stageName(k){ return t('st_'+k); }
+function detectLang(profLang){
+  if(profLang&&I18N[profLang]) return profLang;
+  let nav=(typeof navigator!=='undefined'&&(navigator.language||navigator.userLanguage))||'ja';
+  nav=(''+nav).toLowerCase();
+  if(nav.indexOf('zh')===0) return 'zh';
+  if(nav.indexOf('ja')===0) return 'ja';
+  return 'en';
+}
+
+/* =====================================================================
+   2. ルール本体（純粋ロジック／three.js・DOM 非依存）
+   nodes/tests からそのまま抽出して検証できるブロック。
+   ===================================================================== */
+/*__RULES_START__*/
+var RULES=(function(){
+'use strict';
+var P='p',E='e';
+var DIR4=[[1,0],[-1,0],[0,1],[0,-1]];
+var DIR8=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]];
+var MAX_H=4, LOS_BLOCK=2, SAVE_V=2;
+var START_COINS=8, HEAL=3, OWN_BASE_INCOME=5, CAP_MAX=99;
+var RAMP_FROM=30, RAMP_STEP=0.08, RAMP_MAX=3.5, ATTRITION_FROM=35;
+
+var TERRAIN={
+  plain:{cost:1,def:0,income:0},
+  forest:{cost:2,def:2,income:0},
+  mountain:{cost:3,def:3,income:0},
+  water:{cost:Infinity,def:0,income:0},
+  village:{cost:1,def:1,income:2},
+  shrine:{cost:1,def:2,income:3},
+  base:{cost:1,def:2,income:0}
+};
+var TYPES={
+  ho:{key:'ho',cost:2,move:3,range:1,atk:6,hp:20,climb:1,climbCost:1},
+  yu:{key:'yu',cost:3,move:2,range:2,atk:7,hp:16,climb:1,climbCost:1,ranged:true},
+  ki:{key:'ki',cost:5,move:4,range:1,atk:9,hp:26,climb:1,climbCost:2,noMountain:true},
+  ya:{key:'ya',cost:4,move:3,range:1,atk:8,hp:34,climb:1,climbCost:1},
+  mi:{key:'mi',cost:4,move:2,range:1,atk:7,hp:22,climb:2,climbCost:0,mountainFree:true}
+};
+var UORDER=['ho','yu','ki','ya','mi'];
+var CNT={
+  ho:{ho:1.00,yu:1.00,ki:0.75,ya:0.85,mi:1.00},
+  yu:{ho:1.25,yu:1.00,ki:0.80,ya:0.85,mi:0.95},
+  ki:{ho:1.35,yu:1.20,ki:1.00,ya:0.50,mi:0.80},
+  ya:{ho:1.00,yu:1.20,ki:1.60,ya:1.00,mi:1.15},
+  mi:{ho:1.10,yu:1.30,ki:1.25,ya:0.90,mi:1.00}
+};
+var DIFF={
+  easy:{foeIncome:3,noise:0.9,blunder:0.42},
+  normal:{foeIncome:6,noise:0.25,blunder:0.12},
+  hard:{foeIncome:8,noise:0.0,blunder:0.0}
+};
+var STAGES=[
+  {key:'hill',   size:9,  rand:true, baseHp:44, cap:8},
+  {key:'river',  size:11, baseHp:48, cap:8},
+  {key:'spires', size:13, baseHp:48, cap:8},
+  {key:'ridge',  size:15, baseHp:52, cap:9},
+  {key:'terrace',size:17, baseHp:56, cap:10},
+  {key:'canyon', size:19, baseHp:60, cap:9}
+];
+
+/* ---------- 基本 ---------- */
+function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+function other(s){ return s===P?E:P; }
+function mk(t,h,owner){ return {t:t,h:clamp(h|0,0,MAX_H),owner:owner||null}; }
+function inB(S,x,y){ return x>=0&&y>=0&&x<S.cols&&y<S.rows; }
+function tileAt(S,x,y){ return S.tiles[y][x]; }
+function terr(tl){ return TERRAIN[tl.t]; }
+function d4(ax,ay,bx,by){ return Math.abs(ax-bx)+Math.abs(ay-by); }
+function unitAt(S,x,y){ for(var i=0;i<S.units.length;i++){ var u=S.units[i]; if(u.x===x&&u.y===y) return u; } return null; }
+function unitById(S,id){ for(var i=0;i<S.units.length;i++) if(S.units[i].id===id) return S.units[i]; return null; }
+function unitsOf(S,s){ return S.units.filter(function(u){ return u.side===s; }); }
+function seedOf(key){ var s=2166136261>>>0,i; for(i=0;i<key.length;i++){ s^=key.charCodeAt(i); s=Math.imul(s,16777619)>>>0; } return (s>>>0)||1; }
+function mulberry(seed){ var s=(seed>>>0)||1; return function(){ s=(Math.imul(s,1664525)+1013904223)>>>0; return s/4294967296; }; }
+function bumpField(n,rnd,count,amp,rad){
+  var bs=[],i;
+  for(i=0;i<count;i++) bs.push({x:rnd()*(n-1),y:rnd()*(n-1),a:amp*(0.5+rnd()*0.8),r:rad*(0.7+rnd()*0.8)});
+  return function(x,y){
+    var s=0,k,b,dx,dy;
+    for(k=0;k<bs.length;k++){ b=bs[k]; dx=x-b.x; dy=y-b.y; s+=b.a*Math.exp(-(dx*dx+dy*dy)/(2*b.r*b.r)); }
+    return s;
+  };
+}
+
+/* ---------- ステージ別の地形と高さ ---------- */
+function genFor(key,n,rnd){
+  var c=n-1;
+  function ax(x,y){ var d=x-y,q=x+y-c; return {d:d,q:q,ad:Math.abs(d),aq:Math.abs(q)}; }
+  switch(key){
+  case 'river':{                                     // 深い河谷＋2つの橋
+    var k=Math.max(2,Math.round(n*0.30)),f=bumpField(n,rnd,5,1.7,2.2);
+    return function(x,y){
+      var A=ax(x,y),cross=A.aq>=k-1&&A.aq<=k+1;
+      if(A.ad<=1) return cross?{t:'plain',h:2}:{t:'water',h:0};
+      if(A.ad===2) return {t:'plain',h:2};
+      if(A.ad===3&&cross) return {t:'village',h:2};
+      var h=clamp(Math.round(1+f(x,y)*1.5),1,3);
+      return {t:h>=3?'mountain':(rnd()<0.22?'forest':'plain'),h:h};
+    };
+  }
+  case 'spires':{                                    // 森の plateau と尖峰
+    var f2=bumpField(n,rnd,7,2.3,1.8),sp=bumpField(n,rnd,9,1.5,0.95);
+    return function(x,y){
+      var h=clamp(Math.round(f2(x,y)*1.15+0.3),0,3);
+      if(sp(x,y)>1.05) return {t:'mountain',h:4};
+      if(h<=0) return {t:(rnd()<0.55?'water':'plain'),h:0};
+      if(x%4===2&&y%4===2) return {t:'village',h:Math.min(h,2)};
+      if(x%4===0||y%4===0) return {t:'plain',h:h};
+      return {t:(rnd()<0.46?'forest':'plain'),h:h};
+    };
+  }
+  case 'ridge':{                                     // 稜線を塞ぐ山脈と中央の隘路
+    var f3=bumpField(n,rnd,5,1.8,2.4);
+    return function(x,y){
+      var A=ax(x,y),nz=f3(x,y);
+      if(A.aq<=2&&A.ad<=3) return {t:'plain',h:1};                                  // 中央の隘路
+      if(A.ad<=1) return (A.aq>=5&&rnd()<0.5)?{t:'forest',h:2}:{t:'mountain',h:4};   // 稜線の壁（所々に缺口）
+      if(A.ad===2) return nz>1.5?{t:'mountain',h:3}:{t:(rnd()<0.42?'forest':'plain'),h:2};   // 断崖の裾
+      if(A.ad===3) return {t:(rnd()<0.3?'forest':'plain'),h:1};                      // 緑の緩斜面
+      var h=nz>1.55?3:(nz>0.92?2:1);
+      return {t:h>=3?'mountain':(rnd()<0.26?'forest':'plain'),h:h};
+    };
+  }
+  case 'terrace':{                                   // 中央が高い段丘
+    var f4=bumpField(n,rnd,4,1.1,3.0);
+    return function(x,y){
+      var A=ax(x,y),band=clamp(Math.floor(A.ad/(c*0.30)+0.35),0,3),h=3-band,nz=f4(x,y);
+      if(nz>1.05) h++; else if(nz<0.4&&h>0) h--;
+      h=clamp(h,0,3);
+      if(h>=3) return {t:(rnd()<0.42?'mountain':'forest'),h:3};
+      if(A.aq%4===1&&h<=2&&A.ad>2) return {t:'village',h:h};
+      if(h<=0) return {t:(rnd()<0.3?'water':'plain'),h:0};
+      return {t:(rnd()<0.2?'forest':'plain'),h:h};
+    };
+  }
+  case 'canyon':{                                    // 断崖に挟まれた回廊
+    var f5=bumpField(n,rnd,5,1.5,2.2);
+    return function(x,y){
+      var A=ax(x,y);
+      if(A.aq<=3){
+        if(A.aq===0&&A.ad%7===3) return {t:'water',h:0};
+        return {t:(rnd()<0.12?'forest':'plain'),h:1};
+      }
+      if(A.aq<=6){
+        if(A.aq===4&&(A.ad%6===2||A.ad%6===3)) return {t:'forest',h:2};     // 登り口
+        if(A.aq===5&&A.ad%7===1) return {t:'shrine',h:3};                  // 壁の棚の望楼
+        return {t:'mountain',h:3};
+      }
+      var h=clamp(Math.round(1+f5(x,y)),1,3);
+      return {t:h>=3?'mountain':(rnd()<0.26?'forest':'plain'),h:h};
+    };
+  }
+  default:{                                          // hill：なだらかな丘（毎回生成）
+    var fH=bumpField(n,rnd,5,1.75,2.3),fW=bumpField(n,rnd,3,1.1,1.9);
+    return function(x,y){
+      var v=fH(x,y),w=fW(x,y);
+      if(w-v>0.75) return {t:'water',h:0};
+      var h=clamp(Math.round(v-0.75),0,3);
+      if(h>=3) return {t:'mountain',h:3};
+      if(h<=0) return {t:(rnd()<0.16?'water':'plain'),h:0};
+      return {t:(rnd()<0.3?'forest':'plain'),h:h};
+    };
+  }
+  }
+}
+
+/* ---------- マップ生成 ---------- */
+function basePosOf(n){
+  var c=n-1,m=Math.max(2,Math.round(c*0.18));
+  return {p:{x:m,y:c-m},e:{x:c-m,y:m}};
+}
+function buildTiles(def,rnd){
+  var n=def.size,c=n-1,f=genFor(def.key,n,rnd),tiles=[],x,y;
+  for(y=0;y<n;y++){ tiles.push([]); for(x=0;x<n;x++) tiles[y].push(mk('plain',1)); }
+  for(y=0;y<n;y++) for(x=0;x<n;x++){
+    if(y*n+x>(n*n-1)/2) continue;                 // 半分だけ作り 180度回転で写す
+    var g=f(x,y);
+    tiles[y][x]=mk(g.t,g.h,null);
+    tiles[c-y][c-x]=mk(g.t,g.h,null);
+  }
+  return tiles;
+}
+function carveBases(tiles,bp,n){
+  var sides=[P,E],i,x,y;
+  for(i=0;i<2;i++){
+    var s=sides[i],b=bp[s],k;
+    for(y=b.y-1;y<=b.y+1;y++) for(x=b.x-1;x<=b.x+1;x++){
+      if(x<0||y<0||x>=n||y>=n) continue;
+      var tl=tiles[y][x];
+      if(tl.t!=='plain'&&tl.t!=='forest') tl.t='plain';
+      tl.h=clamp(tl.h,1,2); tl.owner=null;
+    }
+    var bh=clamp(tiles[b.y][b.x].h,1,2);
+    tiles[b.y][b.x]=mk('base',bh,s);
+    for(k=0;k<8;k++){                              // 本営の周りは段差を作らない
+      var nx=b.x+DIR8[k][0],ny=b.y+DIR8[k][1];
+      if(nx<0||ny<0||nx>=n||ny>=n) continue;
+      var t2=tiles[ny][nx];
+      if(t2.t!=='plain'&&t2.t!=='forest') t2.t='plain';
+      t2.h=clamp(t2.h,bh-1,bh+1); t2.owner=null;
+    }
+  }
+}
+function walkable(tl,side,climb,noMountain,mountainFree,from){
+  var info=TERRAIN[tl.t];
+  if(!isFinite(info.cost)) return false;
+  if(noMountain&&tl.t==='mountain') return false;
+  if(side&&(tl.t==='base'&&tl.owner!==side)) return false;
+  if(from&&Math.abs(tl.h-from.h)>climb) return false;
+  return true;
+}
+// 指定兵種の移動規則で、開始マスから到達できる全マス（兵の占用は無視）
+function reachSet(tiles,n,bp,side,climb,noMountain,mountainFree){
+  var seen={},start=bp.y*n+bp.x;
+  seen[start]=1;
+  var open=[[bp.x,bp.y]];
+  while(open.length){
+    var cur=open.shift(),ctl=tiles[cur[1]][cur[0]];
+    for(var i=0;i<4;i++){
+      var nx=cur[0]+DIR4[i][0],ny=cur[1]+DIR4[i][1];
+      if(nx<0||ny<0||nx>=n||ny>=n) continue;
+      var k=ny*n+nx; if(seen[k]) continue;
+      if(!walkable(tiles[ny][nx],side,climb,noMountain,mountainFree,ctl)) continue;
+      seen[k]=1; open.push([nx,ny]);
+    }
+  }
+  return seen;
+}
+function mapProblems(tiles,n,bp){
+  var out=[],x,y;
+  var hoP=reachSet(tiles,n,bp.p,null,1,false,false);
+  if(!hoP[bp.e.y*n+bp.e.x]) out.push({code:'base-unreachable'});
+  var miP=reachSet(tiles,n,bp.p,null,2,false,false);
+  var miE=reachSet(tiles,n,bp.e,null,2,false,false);
+  var nv=0,ns=0;
+  for(y=0;y<n;y++) for(x=0;x<n;x++){
+    var tl=tiles[y][x],k=y*n+x;
+    if(tl.t==='village'){
+      nv++;
+      if(!hoP[k]) out.push({code:'village-isolated',x:x,y:y});
+    }else if(tl.t==='shrine'){
+      ns++;
+      if(!miP[k]&&!miE[k]) out.push({code:'shrine-isolated',x:x,y:y});
+    }
+  }
+  if(nv<2) out.push({code:'too-few-villages',n:nv});
+  return out;
+}
+function repairMap(tiles,n,bp){
+  var c=n-1,x,y,tl,i,prob=mapProblems(tiles,n,bp);
+  var hoP=reachSet(tiles,n,bp.p,null,1,false,false);
+  var miP=reachSet(tiles,n,bp.p,null,2,false,false),miE=reachSet(tiles,n,bp.e,null,2,false,false);
+  for(y=0;y<n;y++) for(x=0;x<n;x++){
+    tl=tiles[y][x];
+    var k=y*n+x;
+    if(tl.t==='village'&&!hoP[k]) tl.t='plain';
+    if(tl.t==='shrine'&&!miP[k]&&!miE[k]){ tl.t='mountain'; tl.h=clamp(tl.h,3,MAX_H); }
+  }
+  // 本営同士が陸続きでなければ、中央を経由する平地の回廊を掘る
+  hoP=reachSet(tiles,n,bp.p,null,1,false,false);
+  if(!hoP[bp.e.y*n+bp.e.x]){
+    var path=greedyPath(tiles,n,bp.p,bp.e);
+    for(i=0;i<path.length;i++){
+      var px=path[i][0],py=path[i][1];
+      openCorridor(tiles,n,px,py);
+      tiles[c-py][c-px].t=tiles[py][px].t;
+      tiles[c-py][c-px].h=tiles[py][px].h;
+    }
+  }
+  return mapProblems(tiles,n,bp);
+}
+function openCorridor(tiles,n,x,y){
+  var tl=tiles[y][x];
+  if(tl.t==='base') return;
+  if(tl.t==='water'||tl.t==='mountain'||tl.t==='village'||tl.t==='shrine') tl.t='plain';
+  tl.h=clamp(tl.h,1,2);
+}
+function greedyPath(tiles,n,a,b){
+  // 水・山を無視した最短経路（BFS）をたどり、高さだけをならす
+  var prev={},seen={},q=[[a.x,a.y]],open2=[[a.x,a.y]];
+  seen[a.y*n+a.x]=1;
+  while(open2.length){
+    var cur=open2.shift();
+    if(cur[0]===b.x&&cur[1]===b.y) break;
+    for(var i=0;i<4;i++){
+      var nx=cur[0]+DIR4[i][0],ny=cur[1]+DIR4[i][1];
+      if(nx<0||ny<0||nx>=n||ny>=n) continue;
+      var k=ny*n+nx; if(seen[k]) continue;
+      var tl2=tiles[ny][nx];
+      if(tl2.t==='base'&&tl2.owner&&!(nx===b.x&&ny===b.y)) continue;
+      seen[k]=1; prev[k]=(cur[1]*n+cur[0]); open2.push([nx,ny]);
+    }
+  }
+  var path=[],curK=b.y*n+b.x;
+  if(!seen[curK]) return path;
+  while(curK!==undefined){ path.push([curK%n,Math.floor(curK/n)]); if(prev[curK]===undefined) break; curK=prev[curK]; }
+  return path.reverse();
+}
+function placePoints(tiles,n,rnd,def){
+  var c=n-1,i,x,y,vil=0,shr=0,want=Math.max(4,Math.round(n*0.55)),wantS=Math.max(2,Math.round(n/5));
+  for(y=0;y<n;y++) for(x=0;x<n;x++){
+    var tt=tiles[y][x].t;
+    if(tt==='village') vil++; else if(tt==='shrine') shr++;
+  }
+  var bp=basePosOf(n);
+  function near(a,b,x,y,d){ return Math.max(Math.abs(x-a),Math.abs(y-b))<=d; }
+  function ok(x,y){
+    if(x<1||y<1||x>=n-1||y>=n-1) return false;
+    if(near(bp.p.x,bp.p.y,x,y,2)||near(bp.e.x,bp.e.y,x,y,2)) return false;   // 本営の足元は空ける
+    var tl=tiles[y][x];
+    if(tl.t!=='plain'&&tl.t!=='forest') return false;
+    for(var j=0;j<DIR8.length;j++){
+      var nx=x+DIR8[j][0],ny=y+DIR8[j][1];
+      if(nx<0||ny<0||nx>=n||ny>=n) continue;
+      var t2=tiles[ny][nx];
+      if(t2.t==='village'||t2.t==='shrine'||t2.t==='base') return false;
+    }
+    return true;
+  }
+  var tries=0;
+  // 望楼を先に置く（高所が限られるため村より優先）
+  while(shr<wantS&&tries<2500){
+    tries++;
+    x=Math.floor(rnd()*n); y=Math.floor(rnd()*n);
+    if(!ok(x,y)||tiles[y][x].h<2) continue;
+    tiles[y][x].t='shrine'; tiles[c-y][c-x].t='shrine';
+    shr+=2;
+  }
+  tries=0;
+  while(vil<want&&tries<2500){
+    tries++;
+    x=Math.floor(rnd()*n); y=Math.floor(rnd()*n);
+    if(!ok(x,y)||tiles[y][x].h>=3) continue;
+    tiles[y][x].t='village'; tiles[c-y][c-x].t='village';
+    vil+=2;
+  }
+}
+function spawnOf(tiles,bp,n,c){
+  var off=[[1,-2,'ho'],[2,-1,'ho'],[1,-1,'ya']],sp=[],i;
+  for(i=0;i<off.length;i++){
+    var px=bp.p.x+off[i][0],py=bp.p.y+off[i][1],t=off[i][2];
+    if(px>=0&&py>=0&&px<n&&py<n&&spawnOk(tiles[py][px],t)) sp.push({x:px,y:py,t:t});
+    else sp.push(anySpawn(tiles,bp.p,n,sp));
+  }
+  return {p:sp,e:sp.map(function(s){ return {x:c-s.x,y:c-s.y,t:s.t}; })};
+}
+function spawnOk(tl,t){
+  if(!isFinite(TERRAIN[tl.t].cost)) return false;
+  if(tl.t==='base') return false;
+  if(TYPES[t].noMountain&&tl.t==='mountain') return false;
+  return true;
+}
+function anySpawn(tiles,b,n,sp){
+  var taken={},i,j;
+  for(i=0;i<sp.length;i++) if(sp[i]) taken[sp[i].x+','+sp[i].y]=1;
+  for(j=0;j<8;j++){
+    var x=b.x+DIR8[j][0],y=b.y+DIR8[j][1];
+    if(x<0||y<0||x>=n||y>=n) continue;
+    if(taken[x+','+y]) continue;
+    if(spawnOk(tiles[y][x],'ho')) return {x:x,y:y,t:'ho'};
+  }
+  return {x:b.x,y:b.y,t:'ho'};
+}
+function generate(defKey,rndOrSeed){
+  var def=stageDef(defKey)||STAGES[0],rnd;
+  if(typeof rndOrSeed==='function') rnd=rndOrSeed;
+  else if(typeof rndOrSeed==='number') rnd=mulberry(rndOrSeed);
+  else rnd=def.rand?Math.random:mulberry(seedOf(def.key));
+  var n=def.size,c=n-1,bp=basePosOf(n),tiles=null,tries=0,best=null;
+  while(tries<30){
+    tiles=buildTiles(def,rnd);
+    carveBases(tiles,bp,n);
+    placePoints(tiles,n,rnd,def);
+    var left=mapProblems(tiles,n,bp);
+    if(!left.length){ best=tiles; break; }
+    var rep=repairMap(tiles,n,bp);
+    if(!rep.length){ best=tiles; break; }
+    if(!best||rep.length<left.length) best=tiles;
+    tries++;
+  }
+  tiles=best||tiles;
+  if(mapProblems(tiles,n,bp).length) repairMap(tiles,n,bp);
+  var spawn=spawnOf(tiles,bp,n,c);
+  return {
+    cols:n,rows:n,tiles:tiles,basePos:{p:{x:bp.p.x,y:bp.p.y},e:{x:bp.e.x,y:bp.e.y}},
+    spawn:spawn,cap:def.cap||8,baseHp:def.baseHp||48,stage:def.key
+  };
+}
+
+/* ---------- 状態 ---------- */
+function createState(opt){
+  opt=opt||{};
+  var g=generate(opt.stage,opt.rnd);
+  var S={
+    v:SAVE_V,stage:g.stage,cols:g.cols,rows:g.rows,cap:g.cap,tiles:g.tiles,basePos:g.basePos,
+    diff:(opt.diff==='easy'||opt.diff==='hard')?opt.diff:'normal',
+    turn:1,phase:P,nextId:1,units:[],
+    coins:{p:START_COINS,e:START_COINS},
+    baseHp:{p:g.baseHp,e:g.baseHp},
+    baseMax:{p:g.baseHp,e:g.baseHp},
+    sel:null,summon:null,log:[],undo:[],over:null,busy:false
+  };
+  ['p','e'].forEach(function(s){
+    g.spawn[s].forEach(function(sp){ if(sp) addUnit(S,s,sp.t,sp.x,sp.y); });
+  });
+  return S;
+}
+function addUnit(S,side,type,x,y){
+  var T=TYPES[type],u={id:S.nextId++,side:side,type:type,x:x,y:y,hp:T.hp,moved:false,acted:false};
+  S.units.push(u);
+  return u;
+}
+function removeUnit(S,u){
+  var i=S.units.indexOf(u);
+  if(i>=0) S.units.splice(i,1);
+  if(S.sel===u.id) S.sel=null;
+}
+function stageDef(key){ for(var i=0;i<STAGES.length;i++) if(STAGES[i].key===key) return STAGES[i]; return null; }
+function stageIndex(key){ for(var i=0;i<STAGES.length;i++) if(STAGES[i].key===key) return i; return 0; }
+function serialize(S){
+  return {v:SAVE_V,stage:S.stage,cols:S.cols,rows:S.rows,cap:S.cap,diff:S.diff,turn:S.turn,phase:S.phase,
+          nextId:S.nextId,units:S.units,coins:S.coins,baseHp:S.baseHp,baseMax:S.baseMax,basePos:S.basePos,tiles:S.tiles,
+          log:S.log,over:S.over};
+}
+function deserialize(d){
+  if(!d||d.v!==SAVE_V||!Array.isArray(d.tiles)||!Array.isArray(d.units)||!d.coins||!d.baseHp||!d.basePos) return null;
+  var rows=d.tiles.length,cols=d.tiles[0]&&d.tiles[0].length,i,j;
+  var def=stageDef(d.stage);
+  if(!def||!rows||!cols||cols!==d.cols||rows!==d.rows||cols!==def.size||rows!==def.size) return null;
+  if(!Number.isInteger(d.turn)||d.turn<1||!Number.isInteger(d.nextId)||d.nextId<1) return null;
+  if(d.phase!==P&&d.phase!==E) return null;
+  if(!Number.isInteger(d.cap)||d.cap<1||d.cap>CAP_MAX) return null;
+  function validSideNumber(v){ return Number.isFinite(v)&&Number.isInteger(v)&&v>=0&&v<=CAP_MAX; }
+  if(!validSideNumber(d.coins.p)||!validSideNumber(d.coins.e)) return null;
+  if(!validSideNumber(d.baseHp.p)||!validSideNumber(d.baseHp.e)) return null;
+  for(i=0;i<rows;i++){
+    if(!d.tiles[i]||d.tiles[i].length!==cols) return null;
+    for(j=0;j<cols;j++){
+      var tl=d.tiles[i][j];
+      if(!tl||!TERRAIN[tl.t]||typeof tl.h!=='number') return null;
+      if(!Number.isInteger(tl.h)||tl.h<0||tl.h>MAX_H) return null;
+      if(tl.owner!==null&&tl.owner!==P&&tl.owner!==E) return null;
+    }
+  }
+  var baseCount={p:0,e:0},basePos={p:null,e:null};
+  for(i=0;i<rows;i++) for(j=0;j<cols;j++){
+    var bt=d.tiles[i][j];
+    if(bt.t==='base'){
+      if(!bt.owner||baseCount[bt.owner]!==0) return null;
+      baseCount[bt.owner]++;
+      basePos[bt.owner]={x:j,y:i};
+    }
+  }
+  if(baseCount.p!==1||baseCount.e!==1) return null;
+  if(!d.basePos.p||!d.basePos.e||
+     d.basePos.p.x!==basePos.p.x||d.basePos.p.y!==basePos.p.y||
+     d.basePos.e.x!==basePos.e.x||d.basePos.e.y!==basePos.e.y) return null;
+  var unitIds={},occupied={};
+  for(i=0;i<d.units.length;i++){
+    var u=d.units[i];
+    if(!u||!TYPES[u.type]||(u.side!==P&&u.side!==E)) return null;
+    if(!Number.isInteger(u.id)||u.id<1||unitIds[u.id]||!Number.isInteger(u.x)||!Number.isInteger(u.y)) return null;
+    if(u.x<0||u.y<0||u.x>=cols||u.y>=rows||!Number.isInteger(u.hp)||u.hp<1||u.hp>TYPES[u.type].hp) return null;
+    if(u.moved!==undefined&&typeof u.moved!=='boolean') return null;
+    if(u.acted!==undefined&&typeof u.acted!=='boolean') return null;
+    var ut=d.tiles[u.y][u.x];
+    if(!isFinite(TERRAIN[ut.t].cost)||(TYPES[u.type].noMountain&&ut.t==='mountain')) return null;
+    if(ut.t==='base'&&ut.owner!==u.side) return null;
+    var uk=u.x+','+u.y;if(occupied[uk]) return null;
+    unitIds[u.id]=1;occupied[uk]=1;
+  }
+  var baseMax={p:d.baseMax&&d.baseMax.p,e:d.baseMax&&d.baseMax.e};
+  if(!baseMax.p||!baseMax.e||!validSideNumber(baseMax.p)||!validSideNumber(baseMax.e)) return null;
+  if(baseMax.p<d.baseHp.p||baseMax.e<d.baseHp.e) return null;
+  return {
+    v:SAVE_V,stage:d.stage,cols:cols,rows:rows,cap:d.cap||8,tiles:d.tiles,basePos:d.basePos,
+    diff:(d.diff==='easy'||d.diff==='hard')?d.diff:'normal',
+    turn:d.turn||1,phase:(d.phase===E?E:P),nextId:d.nextId||1,units:d.units,
+    coins:{p:d.coins.p|0,e:d.coins.e|0},baseHp:{p:d.baseHp.p,e:d.baseHp.e},
+    baseMax:{p:baseMax.p,e:baseMax.e},
+    sel:null,summon:null,log:(d.log&&d.log.length)?d.log:[{k:'log_start'}],
+    undo:[],over:d.over||null,busy:false
+  };
+}
+
+/* ---------- 高低差と移動 ---------- */
+function costBetween(S,side,type,ax,ay,bx,by){
+  if(!inB(S,bx,by)) return Infinity;
+  var tl=S.tiles[by][bx],info=TERRAIN[tl.t],A=TYPES[type];
+  if(!isFinite(info.cost)) return Infinity;
+  if(A.noMountain&&tl.t==='mountain') return Infinity;
+  if(tl.t==='base'&&tl.owner!==side) return Infinity;
+  var dh=tl.h-S.tiles[ay][ax].h;
+  if(Math.abs(dh)>A.climb) return Infinity;
+  var cost=(A.mountainFree&&tl.t==='mountain')?1:info.cost;
+  if(dh>0) cost+=dh*A.climbCost;
+  return cost;
+}
+function stepCost(S,u,ax,ay,bx,by){
+  if(unitAt(S,bx,by)) return Infinity;
+  return costBetween(S,u.side,u.type,ax,ay,bx,by);
+}
+function reachable(S,u){
+  var A=TYPES[u.type],cols=S.cols,start=u.x+u.y*cols,best={},open=[{d:0,x:u.x,y:u.y}],i;
+  best[start]=0;
+  while(open.length){
+    open.sort(function(a,b){ return a.d-b.d; });
+    var cur=open.shift(),key=cur.x+cur.y*cols;
+    if(best[key]<cur.d) continue;
+    for(i=0;i<4;i++){
+      var nx=cur.x+DIR4[i][0],ny=cur.y+DIR4[i][1];
+      var sc=stepCost(S,u,cur.x,cur.y,nx,ny);
+      if(!isFinite(sc)) continue;
+      var nd=cur.d+sc;
+      if(nd>A.move) continue;
+      var nk=nx+ny*cols;
+      if(best[nk]===undefined||nd<best[nk]){ best[nk]=nd; open.push({d:nd,x:nx,y:ny}); }
+    }
+  }
+  return best;
+}
+function hasLos(S,x0,y0,x1,y1){
+  var h0=S.tiles[y0][x0].h,h1=S.tiles[y1][x1].h,dx=x1-x0,dy=y1-y0;
+  var n=Math.max(Math.abs(dx),Math.abs(dy));
+  if(n<=1) return true;
+  var lim=Math.max(h0,h1)+LOS_BLOCK;
+  for(var i=1;i<n;i++){
+    var x=Math.round(x0+dx*i/n),y=Math.round(y0+dy*i/n);
+    if(S.tiles[y][x].h>lim) return false;
+  }
+  return true;
+}
+function rangeOf(S,u,x,y){
+  var A=TYPES[u.type];
+  if(!A.ranged) return A.range;
+  return A.range+(S.tiles[y][x].h>=3?1:0);
+}
+function targetsFrom(S,u,x,y){
+  var R=rangeOf(S,u,x,y),out=[],i;
+  for(i=0;i<S.units.length;i++){
+    var o=S.units[i];
+    if(o.side===u.side||o.id===u.id) continue;
+    if(d4(x,y,o.x,o.y)<=R&&hasLos(S,x,y,o.x,o.y)) out.push({kind:'unit',u:o});
+  }
+  var foe=other(u.side),b=S.basePos[foe];
+  if(S.baseHp[foe]>0&&d4(x,y,b.x,b.y)<=R&&hasLos(S,x,y,b.x,b.y)) out.push({kind:'base',side:foe,x:b.x,y:b.y});
+  return out;
+}
+
+/* ---------- 戦闘 ---------- */
+function siegeMul(S){ return 1+Math.floor(Math.max(0,S.turn-1)/12); }
+function rampMul(S){ if(S.turn<RAMP_FROM) return 1; return Math.min(RAMP_MAX,1+RAMP_STEP*(S.turn-RAMP_FROM)); }
+function heightDh(S,u,tx,ty,from){
+  var ax=from?from.x:u.x, ay=from?from.y:u.y;
+  return S.tiles[ay][ax].h-S.tiles[ty][tx].h;
+}
+function heightMul(S,u,tx,ty,from){
+  var A=TYPES[u.type],dh=heightDh(S,u,tx,ty,from),m=1+0.11*dh;
+  if(A.key==='ki'&&dh>=1) m+=0.20;
+  if(A.key==='mi'&&dh>0) m+=0.04*dh;
+  return clamp(m,0.80,A.key==='mi'?1.5:1.40);
+}
+function heightPct(S,u,tx,ty,from){ return Math.round((heightMul(S,u,tx,ty,from)-1)*100); }
+function dmgOf(S,u,target,counter,from){
+  var A=TYPES[u.type],ratio=u.hp/A.hp,mult=1,def=0,tx,ty;
+  if(target.kind==='unit'){
+    var d=target.u,tl=S.tiles[d.y][d.x];
+    mult=CNT[u.type][d.type]||1; def=TERRAIN[tl.t].def; tx=d.x; ty=d.y;
+  }else{
+    def=TERRAIN.base.def; tx=target.x; ty=target.y;
+  }
+  var v=A.atk*(0.45+0.55*ratio)*mult*heightMul(S,u,tx,ty,from)-def;
+  v*= (target.kind==='base')?siegeMul(S):rampMul(S);
+  if(counter) v*=1.0;
+  return Math.max(1,v);
+}
+function rollDmg(S,u,target,rnd){
+  var r=(typeof rnd==='function')?rnd():Math.random();
+  return Math.max(1,Math.round(dmgOf(S,u,target,false)*(0.9+0.22*r)));
+}
+function fxAt(x,y,text,cls){ return {fx:{x:x,y:y,text:text,cls:cls||'dmg'}}; }
+function applyAttack(S,u,target,rnd){
+  var ev=[{sfx:'atk'}];
+  u.acted=true; u.moved=true;
+  if(target.kind==='unit'){
+    var d=target.u,dmg=rollDmg(S,u,target,rnd);
+    d.hp-=dmg;
+    ev.push({k:'log_hit',p:{a:u.side,au:u.type,d:d.side,du:d.type,dmg:dmg}});
+    ev.push(fxAt(d.x,d.y,'-'+dmg,'dmg'));
+    if(d.hp<=0){
+      ev.push({k:'log_kill',p:{d:d.side,du:d.type},kill:{x:d.x,y:d.y,type:d.type,side:d.side},sfx:'kill'});
+      removeUnit(S,d);
+    }else{
+      ev.push({sfx:'hit'});
+      var dist=d4(u.x,u.y,d.x,d.y);
+      if(TYPES[d.type].range===1&&dist<=1&&u.hp>0){
+        var c=rollDmg(S,d,{kind:'unit',u:u},rnd);
+        u.hp-=c;
+        ev.push({k:'log_counter',p:{dmg:c}});
+        ev.push(fxAt(u.x,u.y,'-'+c,'dmg'));
+        ev.push({sfx:'counter'});
+        if(u.hp<=0){
+          ev.push({k:'log_died',p:{s:u.side,u:u.type},kill:{x:u.x,y:u.y,type:u.type,side:u.side},sfx:'kill'});
+          removeUnit(S,u);
+        }
+      }
+    }
+  }else{
+    var dmg2=rollDmg(S,u,target,rnd);
+    S.baseHp[target.side]-=dmg2;
+    ev.push({k:'log_basehit',p:{s:u.side,u:u.type,foe:target.side,dmg:dmg2,left:Math.max(0,S.baseHp[target.side])}});
+    ev.push(fxAt(target.x,target.y,'-'+dmg2,'dmg'));
+    ev.push({sfx:'base'});
+  }
+  return ev;
+}
+function moveUnit(S,u,x,y){
+  var ev=[];
+  if(u.x===x&&u.y===y){ u.moved=true; return ev; }
+  u.x=x; u.y=y; u.moved=true;
+  var tl=S.tiles[y][x];
+  if((tl.t==='village'||tl.t==='shrine')&&tl.owner!==u.side){
+    tl.owner=u.side;
+    ev.push({k:'log_capture',p:{u:u.type,s:u.side,name:'@tg_'+tl.t},cap:{x:x,y:y,side:u.side}});
+  }
+  return ev;
+}
+/* ---------- 収入・ターン ---------- */
+function countOf(S,side,t){
+  var v=0;
+  for(var y=0;y<S.rows;y++) for(var x=0;x<S.cols;x++){
+    var tl=S.tiles[y][x];
+    if(tl.t===t&&tl.owner===side) v++;
+  }
+  return v;
+}
+function incomeOf(S,side){
+  var base=(side===P)?OWN_BASE_INCOME:(DIFF[S.diff]||DIFF.normal).foeIncome;
+  return base+2*countOf(S,side,'village')+3*countOf(S,side,'shrine')+Math.floor(S.turn/8);
+}
+function startTurn(S,side,skipIncome){
+  var ev=[],inc=incomeOf(S,side);
+  if(!skipIncome){
+    S.coins[side]=Math.min(CAP_MAX,S.coins[side]+inc);
+    ev.push({k:'log_income',p:{side:side,inc:inc,coins:S.coins[side]}});
+  }
+  // 長引くと本営の守りが薄れる（膠着防止・必ず決着する）
+  if(S.turn>=ATTRITION_FROM&&S.baseHp[side]>0){
+    var w=1+Math.floor((S.turn-ATTRITION_FROM)/5);
+    S.baseHp[side]=Math.max(0,S.baseHp[side]-w);
+    ev.push({k:'log_attrition',p:{side:side,dmg:w,left:S.baseHp[side]}});
+  }
+  unitsOf(S,side).forEach(function(u){
+    var tl=S.tiles[u.y][u.x],A=TYPES[u.type];
+    if(((tl.t==='village'||tl.t==='shrine'||tl.t==='base')&&tl.owner===side)&&u.hp<A.hp){
+      var heal=Math.min(HEAL,A.hp-u.hp);
+      u.hp+=heal;
+      ev.push(fxAt(u.x,u.y,'+'+heal,'heal'));
+    }
+    u.moved=false; u.acted=false;
+  });
+  return ev;
+}
+function checkEnd(S){
+  var i,sides=[P,E];
+  for(i=0;i<2;i++){
+    var side=sides[i];
+    if(S.baseHp[side]<=0){
+      S.baseHp[side]=0;
+      return {winner:other(side),k:'log_base_fall',p:{w:other(side),l:side}};
+    }
+  }
+  var cheap=99;
+  for(var kk in TYPES) if(TYPES[kk].cost<cheap) cheap=TYPES[kk].cost;
+  for(i=0;i<2;i++){
+    var s2=sides[i];
+    if(unitsOf(S,s2).length===0&&S.coins[s2]<cheap) return {winner:other(s2),k:'log_elim',p:{l:s2}};
+  }
+  return null;
+}
+
+/* ---------- 採用 ---------- */
+function legalSummon(S,side,type){
+  var out=[],seen={},b=S.basePos[side],tl=S.tiles[b.y][b.x];
+  function ok(x,y){
+    if(x<0||y<0||x>=S.cols||y>=S.rows) return false;
+    var t2=S.tiles[y][x];
+    if(!isFinite(TERRAIN[t2.t].cost)) return false;
+    if(t2.t==='base'&&t2.owner!==side) return false;
+    if(type&&TYPES[type].noMountain&&t2.t==='mountain') return false;
+    if(type&&t2.h>0&&TYPES[type].climb<Math.abs(t2.h-(S.tiles[b.y][b.x].h))) return false;
+    if(unitAt(S,x,y)) return false;
+    return true;
+  }
+  function add(x,y){
+    if(!ok(x,y)) return;
+    var k=x+','+y; if(seen[k]) return; seen[k]=1;
+    out.push({x:x,y:y});
+  }
+  if(tl.t==='base'&&tl.owner===side){
+    add(b.x,b.y);
+    for(var i=0;i<8;i++) add(b.x+DIR8[i][0],b.y+DIR8[i][1]);
+  }
+  for(var y=0;y<S.rows;y++) for(var x=0;x<S.cols;x++){
+    var t=S.tiles[y][x];
+    if((t.t==='village'||t.t==='shrine')&&t.owner===side) add(x,y);
+  }
+  return out;
+}
+function trySummon(S,side,type,x,y){
+  var A=TYPES[type],spots=legalSummon(S,side,type),allowed=false,i;
+  for(i=0;i<spots.length;i++) if(spots[i].x===x&&spots[i].y===y) allowed=true;
+  if(!allowed||!A) return {ok:false,ev:[{k:'log_blocked'}]};
+  if(S.coins[side]<A.cost) return {ok:false,ev:[{k:'log_nocoins',p:{u:type,cost:A.cost}}]};
+  if(unitsOf(S,side).length>=(S.cap||8)) return {ok:false,ev:[{k:'log_cap'}]};
+  S.coins[side]-=A.cost;
+  var u=addUnit(S,side,type,x,y);
+  u.acted=true; u.moved=true;
+  return {ok:true,unit:u,ev:[{k:'log_summon',p:{u:type,coins:S.coins[side]}}]};
+}
+
+/* ---------- AI ---------- */
+function threatAt(S,x,y,side){
+  var sum=0,foes=unitsOf(S,other(side)),i;
+  var dummy={kind:'unit',u:{side:side,type:'ho',hp:TYPES.ho.hp,x:x,y:y}};
+  for(i=0;i<foes.length;i++){
+    var f=foes[i],A=TYPES[f.type];
+    if(d4(f.x,f.y,x,y)<=A.move+A.range) sum+=dmgOf(S,f,dummy,false)*0.5;
+  }
+  return sum;
+}
+function scoreAttack(S,u,fx0,fy0,target){
+  var from={x:fx0,y:fy0},dmg=dmgOf(S,u,target,false,from),sc=dmg*1.7,i;
+  if(target.kind==='unit'){
+    var d=target.u;
+    if(dmg>=d.hp) return sc+18+TYPES[d.type].cost*2.5;
+    sc-=Math.min(threatAt(S,fx0,fy0,u.side),7)*0.45;
+    if(TYPES[d.type].range>1) sc+=2.5;
+    sc+=(1-d.hp/TYPES[d.type].hp)*5;
+    sc+=TYPES[d.type].cost*0.3;
+  }else{
+    if(dmg>=S.baseHp[target.side]) return 100000;
+    var mx=(S.baseMax&&S.baseMax[target.side])?S.baseMax[target.side]:Math.max(1,S.baseHp[target.side]);
+    sc+=dmg*1.5+15+(1-S.baseHp[target.side]/Math.max(1,mx))*12;
+    sc-=Math.min(threatAt(S,fx0,fy0,u.side),7)*0.2;
+  }
+  return sc;
+}
+function costMapTo(S,side,type,tx,ty){
+  var cols=S.cols,rows=S.rows,m=[],x,y,i;
+  for(y=0;y<rows;y++){ m.push([]); for(x=0;x<cols;x++) m[y].push(Infinity); }
+  m[ty][tx]=0;
+  var open=[{d:0,x:tx,y:ty}];
+  while(open.length){
+    open.sort(function(a,b){ return a.d-b.d; });
+    var cur=open.shift();
+    if(m[cur.y][cur.x]<cur.d) continue;
+    for(i=0;i<4;i++){
+      var nx=cur.x+DIR4[i][0],ny=cur.y+DIR4[i][1];
+      if(!inB(S,nx,ny)) continue;
+      var nd=cur.d+costBetween(S,side,type,nx,ny,cur.x,cur.y);
+      if(!isFinite(nd)) continue;
+      if(nd<m[ny][nx]){ m[ny][nx]=nd; open.push({d:nd,x:nx,y:ny}); }
+    }
+  }
+  return m;
+}
+function advanceScore(S,u,x,y,pts){
+  var b=S.basePos[other(u.side)],tl=S.tiles[y][x];
+  var db=costMapTo(S,u.side,u.type,b.x,b.y)[y][x];
+  var man=d4(b.x,b.y,x,y);
+  if(!isFinite(db)) db=Math.min(S.cols*3,man+6);
+  var urg=S.turn>24?1+Math.min(1,(S.turn-24)*0.05):1,du=Infinity,i;
+  for(i=0;i<pts.length;i++){ var d=Math.abs(pts[i].x-x)+Math.abs(pts[i].y-y); if(d<du) du=d; }
+  if(!isFinite(du)) du=9;
+  var sc=-db*1.15*urg;
+  sc-=Math.max(0,6-Math.min(du,6))*0.55;
+  if(man<=1) sc+=7*urg;
+  sc+=TERRAIN[tl.t].def*0.45+Math.max(0,tl.h)*(TYPES[u.type].ranged?1.1:0.75);
+  if(tl.t==='village'&&tl.owner!==u.side) sc+=5;
+  if(tl.t==='shrine'&&tl.owner!==u.side) sc+=7;
+  if(TYPES[u.type].range>1){ if(du===2) sc+=3.5; else if(du<=1) sc-=2; }
+  sc-=Math.min(threatAt(S,x,y,u.side),8)*0.12;
+  return sc;
+}
+function aiPickSummon(S,side,rnd){
+  if(S.diff==='easy'&&rnd()<0.7) return 'ho';
+  var foes=unitsOf(S,other(side)),cnt={},i,k;
+  for(k in TYPES) cnt[k]=0;
+  for(i=0;i<foes.length;i++) cnt[foes[i].type]++;
+  if(cnt.ki>=2&&rnd()<0.75) return 'ya';
+  if(cnt.yu>=2&&rnd()<0.6) return 'mi';
+  if(cnt.mi>=2&&rnd()<0.55) return 'ya';
+  var need=unitsOf(S,side).length;
+  if(need<3) return (rnd()<0.6?'ho':'ya');
+  var r=rnd();
+  if(r<0.26) return 'ho';
+  if(r<0.46) return 'yu';
+  if(r<0.62) return 'ya';
+  if(r<0.82) return 'mi';
+  return 'ki';
+}
+function aiRecruit(S,side,rnd){
+  var want=aiPickSummon(S,side,rnd),tries=0;
+  while(tries<6){
+    tries++;
+    var type=(TYPES[want]?want:'ho');
+    var alt=UORDER.filter(function(k){ return TYPES[k].cost<=S.coins[side]; });
+    if(!alt.length) return null;
+    if(TYPES[type].cost>S.coins[side]){
+      alt.sort(function(a,b){ return TYPES[b].cost-TYPES[a].cost; });
+      type=alt[0];
+    }
+    var spots=legalSummon(S,side,type);
+    if(!spots.length){
+      spots=legalSummon(S,side,'ho');
+      if(!spots.length||TYPES.ho.cost>S.coins[side]) return null;
+      type='ho';
+    }
+    // 前線の村・望楼（本営から遠い拠点）を優先して置く
+    var ba=S.basePos[side];
+    spots.sort(function(a,b){
+      return (d4(a.x,a.y,ba.x,ba.y)-rnd()*3)-(d4(b.x,b.y,ba.x,ba.y)-rnd()*3);
+    });
+    var spot=spots[0];
+    var r=trySummon(S,side,type,spot.x,spot.y);
+    if(r.ok) return {unit:r.unit,type:type,x:spot.x,y:spot.y,ev:r.ev};
+    want='ho';
+  }
+  return null;
+}
+function aiUnitOrder(S,side){
+  return unitsOf(S,side).slice().sort(function(a,b){
+    var ma=TYPES[a.type].move,mb=TYPES[b.type].move;
+    if(ma!==mb) return ma-mb;
+    return TYPES[b.type].atk-TYPES[a.type].atk;
+  });
+}
+function aiRushIds(S,side){
+  var rush={},list=aiUnitOrder(S,side).slice().sort(function(a,b){
+    var ha=S.tiles[a.y][a.x].h,hb=S.tiles[b.y][b.x].h;
+    if(ha!==hb) return hb-ha;
+    return TYPES[b.type].move-TYPES[a.type].move;
+  });
+  list.slice(0,2).forEach(function(u){ rush[u.id]=1; });
+  return rush;
+}
+function bestTargetAt(S,u,x,y,rnd,noise){
+  var tgs=targetsFrom(S,u,x,y),best=null,i;
+  for(i=0;i<tgs.length;i++){
+    var sc=scoreAttack(S,u,x,y,tgs[i])+rnd()*noise*18;
+    if(!best||sc>best.sc) best={sc:sc,t:tgs[i]};
+  }
+  return best;
+}
+// 1兵の行動を計画する（状態は変更しない）。適用は app 側が行う。
+function aiPlan(S,id,rnd,opts){
+  rnd=rnd||Math.random;
+  opts=opts||{};
+  var u=unitById(S,id);
+  if(!u||u.acted||S.over) return {move:null,attack:null};
+  var d=DIFF[S.diff]||DIFF.normal,noise=d.noise,cols=S.cols,key;
+  var reach=reachable(S,u),fb=S.basePos[other(u.side)];
+  var rush=!!(opts.rush&&opts.rush[u.id])&&d4(fb.x,fb.y,u.x,u.y)>2;
+  if(rnd()<d.blunder){
+    var keys=Object.keys(reach),bk=+keys[Math.floor(rnd()*keys.length)];
+    var bx=bk%cols,by=Math.floor(bk/cols);
+    return {move:(bx===u.x&&by===u.y)?null:{x:bx,y:by},attack:null,blunder:true};
+  }
+  var best=null;
+  for(key in reach){
+    var k=+key,x=k%cols,y=Math.floor(k/cols),cand=bestTargetAt(S,u,x,y,rnd,noise);
+    if(cand&&(!best||cand.sc>best.sc)){ best={sc:cand.sc,x:x,y:y,t:cand.t}; }
+  }
+  var kill=false;
+  if(best&&best.t.kind==='unit') kill=dmgOf(S,u,best.t,false,{x:best.x,y:best.y})>=best.t.u.hp;
+  if(best&&best.sc>-1&&(!rush||kill||best.t.kind==='base')){
+    var siege=null;
+    if(!kill){
+      for(key in reach){
+        var k3=+key,sx=k3%cols,sy=Math.floor(k3/cols);
+        if(d4(fb.x,fb.y,sx,sy)<=1){ siege={x:sx,y:sy}; break; }
+      }
+    }
+    if(siege){
+      var atSiege=bestTargetAt(S,u,siege.x,siege.y,rnd,0);
+      return {move:(siege.x===u.x&&siege.y===u.y)?null:siege,
+              attack:(atSiege&&atSiege.sc>0)?atSiege.t:null};
+    }
+    return {move:(best.x===u.x&&best.y===u.y)?null:{x:best.x,y:best.y},attack:best.t};
+  }
+  var pts=unitsOf(S,other(u.side)).map(function(o){ return {x:o.x,y:o.y}; }),mv=null;
+  for(key in reach){
+    var k2=+key,mx=k2%cols,my=Math.floor(k2/cols);
+    var s2=advanceScore(S,u,mx,my,pts)+rnd()*noise*10;
+    if(!mv||s2>mv.sc) mv={sc:s2,x:mx,y:my};
+  }
+  var mvv=(mv&&!(mv.x===u.x&&mv.y===u.y))?{x:mv.x,y:mv.y}:null;
+  var after=bestTargetAt(S,u,mv?mv.x:u.x,mv?mv.y:u.y,rnd,0);
+  return {move:mvv,attack:(after&&after.sc>0)?after.t:null};
+}
+
+/* ---------- 検証用 ---------- */
+function problems(S){
+  var out=[],i,x,y,seen={};
+  for(i=0;i<S.units.length;i++){
+    var u=S.units[i],tl=S.tiles[u.y][u.x],A=TYPES[u.type];
+    if(!isFinite(TERRAIN[tl.t].cost)) out.push({code:'unit-on-impassable',id:u.id,x:u.x,y:u.y});
+    if(A.noMountain&&tl.t==='mountain') out.push({code:'cavalry-on-mountain',id:u.id});
+    if(tl.t==='base'&&tl.owner&&tl.owner!==u.side) out.push({code:'unit-in-enemy-base',id:u.id});
+    var kk=u.x+','+u.y;
+    if(seen[kk]) out.push({code:'unit-stacked',x:u.x,y:u.y});
+    seen[kk]=1;
+  }
+  var base={p:0,e:0};
+  for(y=0;y<S.rows;y++) for(x=0;x<S.cols;x++){
+    var t=S.tiles[y][x];
+    if(t.t==='base'){
+      if(!t.owner||!base[t.owner]) base[t.owner]={x:x,y:y};
+      else if(base[t.owner].x!==x||base[t.owner].y!==y) out.push({code:'two-bases'});
+    }
+  }
+  if(!base.p||!base.e) out.push({code:'base-missing'});
+  var pr=mapProblems(S.tiles,S.cols,{p:base.p||S.basePos.p,e:base.e||S.basePos.e});
+  for(i=0;i<pr.length;i++) if(pr[i].code==='base-unreachable') out.push(pr[i]);
+  if(S.turn<0) out.push({code:'bad-turn'});
+  return out;
+}
+function unitInfo(S,u){
+  var tl=S.tiles[u.y][u.x],A=TYPES[u.type];
+  return {terrain:tl.t,height:tl.h,def:TERRAIN[tl.t].def,range:rangeOf(S,u,u.x,u.y),
+          hp:u.hp,max:A.hp,atk:A.atk,move:A.move,cost:A.cost,climb:A.climb};
+}
+
+return {
+  VERSION:SAVE_V,P:P,E:E,DIR4:DIR4,DIR8:DIR8,MAX_H:MAX_H,LOS_BLOCK:LOS_BLOCK,
+  TERRAIN:TERRAIN,TYPES:TYPES,UORDER:UORDER,CNT:CNT,DIFF:DIFF,STAGES:STAGES,
+  START_COINS:START_COINS,HEAL:HEAL,RAMP_MAX:RAMP_MAX,RAMP_FROM:RAMP_FROM,ATTRITION_FROM:ATTRITION_FROM,
+  clamp:clamp,other:other,inB:inB,tileAt:tileAt,terr:terr,d4:d4,unitAt:unitAt,unitById:unitById,unitsOf:unitsOf,
+  mulberry:mulberry,seedOf:seedOf,stageDef:stageDef,stageIndex:stageIndex,
+  generate:generate,createState:createState,addUnit:addUnit,removeUnit:removeUnit,
+  serialize:serialize,deserialize:deserialize,
+  costBetween:costBetween,stepCost:stepCost,reachable:reachable,hasLos:hasLos,rangeOf:rangeOf,targetsFrom:targetsFrom,
+  heightDh:heightDh,heightMul:heightMul,heightPct:heightPct,siegeMul:siegeMul,rampMul:rampMul,
+  dmgOf:dmgOf,rollDmg:rollDmg,applyAttack:applyAttack,moveUnit:moveUnit,
+  countOf:countOf,incomeOf:incomeOf,startTurn:startTurn,checkEnd:checkEnd,
+  legalSummon:legalSummon,trySummon:trySummon,
+  aiRecruit:aiRecruit,aiUnitOrder:aiUnitOrder,aiRushIds:aiRushIds,aiPlan:aiPlan,threatAt:threatAt,scoreAttack:scoreAttack,
+  problems:problems,unitInfo:unitInfo,mapProblems:mapProblems
+};
+})();
+/*__RULES_END__*/
+
+/* ---------- 1b. 兵科表・凡例 ---------- */
+function unitTable(){
+  let h='<table><tr>';
+  ['th_unit','th_cost','th_move','th_range','th_atk','th_hp','th_climb'].forEach(function(k){ h+='<th>'+t(k)+'</th>'; });
+  h+='</tr>';
+  RULES.UORDER.forEach(function(k){
+    const A=RULES.TYPES[k];
+    h+='<tr><td>'+uname(k)+'</td><td>'+A.cost+'</td><td>'+A.move+'</td><td>'+A.range+'</td><td>'+A.atk+
+       '</td><td>'+A.hp+'</td><td>'+(A.climb>=2?'2':A.climb)+'</td></tr>';
+  });
+  return h+'</table>';
+}
+const TERR_COLORS={plain:'#84b55c',forest:'#3d8252',mountain:'#939ba6',water:'#2b8ec4',
+                   village:'#d2b06f',shrine:'#ebd078',base:'#7c8799'};
+function legendHtml(){
+  return ['plain','forest','mountain','water','village','shrine','base'].map(function(k){
+    return '<span><i style="background:'+TERR_COLORS[k]+'"></i>'+tname(k)+'</span>';
+  }).join('');
+}
+function helpHtml(){ return t('help_html').split('{units}').join(unitTable()).split('{legend}').join(legendHtml()); }
+
+/* ---------- 2. 効果音・BGM（WebAudio 合成・リバーブ＆環境音楽付き） ---------- */
+let AC=null, GESTURE=false, MASTER=null, REVERB=null, REVERB_G=null;
+const SND={on:true};
+const BGM={on:true,timer:null,wind:null,windG:null,step:0};
+function audioCtx(force){
+  if((!SND.on&&!BGM.on&&!force)||!GESTURE) return null; // ブラウザの自動再生ポリシー：最初の操作後にだけ音を出す
+  if(AC) return AC;
+  try{
+    const C=window.AudioContext||window.webkitAudioContext;
+    if(!C) return null;
+    AC=new C();
+    const comp=AC.createDynamicsCompressor();
+    comp.threshold.value=-16; comp.knee.value=18; comp.ratio.value=4; comp.attack.value=0.005; comp.release.value=0.18;
+    MASTER=AC.createGain(); MASTER.gain.value=0.88;
+    MASTER.connect(comp); comp.connect(AC.destination);
+    // 軽量リバーブ（空間の広がり用インパルス応答）
+    if(AC.createConvolver&&AC.createBuffer){
+      const sr=AC.sampleRate||44100, len=Math.floor(sr*0.75);
+      const ir=AC.createBuffer(2,len,sr);
+      for(let ch=0;ch<2;ch++){
+        const d=ir.getChannelData(ch);
+        for(let i=0;i<len;i++){
+          const env=Math.pow(1-i/len,2.6);
+          d[i]=(Math.random()*2-1)*env*0.45;
+        }
+      }
+      REVERB=AC.createConvolver(); REVERB.buffer=ir;
+      REVERB_G=AC.createGain(); REVERB_G.gain.value=0.22;
+      REVERB.connect(REVERB_G); REVERB_G.connect(MASTER);
+    }
+  }catch(e){ AC=null; }
+  return AC;
+}
+function markGesture(){
+  GESTURE=true;
+  const c=audioCtx(true);
+  if(c&&c.state==='suspended'&&c.resume){ try{ c.resume(); }catch(e){} }
+  if(BGM.on) startBgm();
+}
+function unlockAudio(){ markGesture(); }
+function routeNode(node,wet){
+  if(!MASTER) return;
+  node.connect(MASTER);
+  if(wet!==0&&REVERB){
+    if(wet&&wet!==true&&AC){
+      const wg=AC.createGain(); wg.gain.value=wet;
+      node.connect(wg); wg.connect(REVERB);
+    }else node.connect(REVERB);
+  }
+}
+function tone(o){
+  const c=audioCtx(); if(!c) return;
+  try{
+    const t0=c.currentTime+(o.at||0),d=o.d||0.1,atk=o.atk||0.012;
+    const osc=c.createOscillator(),g=c.createGain();
+    osc.type=o.type||'triangle';
+    const jit=o.jit?(1+(Math.random()-0.5)*o.jit):1;
+    osc.frequency.setValueAtTime(Math.max(24,o.f*jit),t0);
+    if(o.f2) osc.frequency.exponentialRampToValueAtTime(Math.max(24,o.f2*jit),t0+d);
+    g.gain.setValueAtTime(0.0001,t0);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002,o.g||0.05),t0+atk);
+    g.gain.exponentialRampToValueAtTime(0.0001,t0+d);
+    if(o.cut){
+      const flt=c.createBiquadFilter();
+      flt.type=o.hp?'highpass':'lowpass';
+      flt.frequency.setValueAtTime(o.cut,t0);
+      if(o.cut2) flt.frequency.exponentialRampToValueAtTime(Math.max(60,o.cut2),t0+d);
+      osc.connect(flt); flt.connect(g);
+    }else{
+      osc.connect(g);
+    }
+    routeNode(g,o.wet===undefined?0.45:o.wet);
+    osc.start(t0); osc.stop(t0+d+0.03);
+  }catch(e){}
+}
+function noise(o){
+  const c=audioCtx(); if(!c||!c.createBuffer) return;
+  try{
+    const d=o.d||0.12,n=Math.max(1,Math.floor((c.sampleRate||44100)*d));
+    const buf=c.createBuffer(1,n,c.sampleRate),ch=buf.getChannelData(0);
+    for(let i=0;i<n;i++) ch[i]=(Math.random()*2-1)*Math.pow(1-i/n,o.pow||1.2);
+    const src=c.createBufferSource(); src.buffer=buf;
+    const f=c.createBiquadFilter();
+    f.type=o.bp?'bandpass':(o.hp?'highpass':'lowpass');
+    f.frequency.value=o.cut||900;
+    if(o.q) f.Q.value=o.q;
+    const t0=c.currentTime+(o.at||0);
+    const g=c.createGain();
+    g.gain.setValueAtTime(0.0001,t0);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002,o.g||0.05),t0+(o.atk||0.006));
+    g.gain.exponentialRampToValueAtTime(0.0001,t0+d);
+    src.connect(f); f.connect(g); routeNode(g,o.wet===undefined?0.35:o.wet);
+    src.start(t0);
+  }catch(e){}
+}
+const SFX={
+  ui:function(){
+    tone({f:620,f2:780,d:0.045,type:'triangle',g:0.028,wet:0.25});
+    tone({f:1240,d:0.035,type:'sine',g:0.014,wet:0.3});
+  },
+  sel:function(){
+    tone({f:587,d:0.06,type:'triangle',g:0.04,wet:0.4});
+    tone({f:880,d:0.09,type:'sine',g:0.035,at:0.035,wet:0.5});
+  },
+  unsel:function(){
+    tone({f:660,f2:440,d:0.065,type:'triangle',g:0.03,wet:0.3});
+  },
+  move:function(){
+    noise({d:0.055,g:0.03,cut:550,wet:0.2});
+    tone({f:145,f2:95,d:0.07,type:'sine',g:0.045,jit:0.08,wet:0.2});
+    noise({d:0.055,g:0.025,cut:620,at:0.11,wet:0.2});
+    tone({f:155,f2:102,d:0.07,type:'sine',g:0.04,at:0.11,jit:0.08,wet:0.2});
+  },
+  climb:function(){
+    noise({d:0.07,g:0.035,cut:750,wet:0.25});
+    tone({f:210,f2:290,d:0.09,type:'triangle',g:0.04,jit:0.06});
+    noise({d:0.08,g:0.032,cut:950,at:0.13,wet:0.3});
+    tone({f:280,f2:420,d:0.11,type:'triangle',g:0.045,at:0.13,jit:0.06});
+  },
+  summon:function(){
+    tone({f:293.66,d:0.18,type:'triangle',g:0.045,wet:0.7});
+    tone({f:440,d:0.22,type:'triangle',g:0.04,at:0.04,wet:0.8});
+    tone({f:587.33,d:0.28,type:'sine',g:0.04,at:0.08,wet:0.9});
+  },
+  atk:function(uType){
+    if(uType==='yu'){
+      // 弓：弦音＋風切り
+      tone({f:460,f2:190,d:0.09,type:'triangle',g:0.055,jit:0.06});
+      noise({d:0.16,g:0.045,cut:2200,bp:1,q:2.5,at:0.03,wet:0.4});
+    }else if(uType==='ki'){
+      // 騎兵：蹄音＋突撃
+      tone({f:140,f2:90,d:0.06,type:'sine',g:0.05});
+      tone({f:160,f2:95,d:0.06,type:'sine',g:0.05,at:0.06});
+      tone({f:620,f2:180,d:0.14,type:'sawtooth',cut:1600,cut2:400,g:0.04,at:0.05});
+    }else{
+      // 近接：剣戟・斧・槍の風切り＋金属音
+      noise({d:0.09,g:0.05,cut:1900,hp:1,wet:0.35});
+      tone({f:920,f2:260,d:0.11,type:'sawtooth',cut:2400,cut2:500,g:0.038,jit:0.08});
+      tone({f:1480,f2:1120,d:0.08,type:'sine',g:0.025,at:0.03,jit:0.1,wet:0.6});
+    }
+  },
+  hit:function(){
+    noise({d:0.14,g:0.075,cut:900,pow:1.4,wet:0.4});
+    tone({f:135,f2:54,d:0.14,type:'sine',g:0.08,jit:0.1,wet:0.25});
+    tone({f:420,f2:180,d:0.08,type:'triangle',g:0.04,jit:0.12,wet:0.45});
+  },
+  counter:function(){
+    tone({f:1180,f2:820,d:0.09,type:'triangle',g:0.04,wet:0.6});
+    noise({d:0.09,g:0.045,cut:1500,hp:1,at:0.02});
+    tone({f:260,f2:120,d:0.1,type:'sawtooth',cut:1100,g:0.035,at:0.02});
+  },
+  kill:function(){
+    tone({f:180,f2:45,d:0.34,type:'sawtooth',cut:800,cut2:120,g:0.065,wet:0.7});
+    noise({d:0.28,g:0.065,cut:640,pow:1.5,wet:0.65});
+    tone({f:680,f2:210,d:0.22,type:'triangle',g:0.03,at:0.04,wet:0.8});
+  },
+  base:function(){
+    tone({f:98,f2:42,d:0.42,type:'sawtooth',cut:420,cut2:90,g:0.085,wet:0.8});
+    noise({d:0.36,g:0.08,cut:460,pow:1.3,wet:0.75});
+    tone({f:220,f2:88,d:0.26,type:'triangle',g:0.04,at:0.05,wet:0.7});
+  },
+  cap:function(){
+    tone({f:392,d:0.14,type:'triangle',g:0.045,wet:0.7});
+    tone({f:493.88,d:0.14,type:'triangle',g:0.045,at:0.09,wet:0.75});
+    tone({f:587.33,d:0.18,type:'triangle',g:0.05,at:0.18,wet:0.85});
+    tone({f:783.99,d:0.32,type:'sine',g:0.045,at:0.27,wet:1.0});
+  },
+  turn:function(){
+    tone({f:293.66,d:0.16,type:'triangle',g:0.04,wet:0.7});
+    tone({f:440,d:0.18,type:'triangle',g:0.042,at:0.09,wet:0.8});
+    tone({f:587.33,d:0.28,type:'sine',g:0.045,at:0.18,wet:0.9});
+  },
+  turnE:function(){
+    tone({f:220,f2:196,d:0.22,type:'sawtooth',cut:680,g:0.036,wet:0.7});
+    tone({f:164.81,f2:146.83,d:0.28,type:'triangle',g:0.04,at:0.13,wet:0.8});
+  },
+  win:function(){
+    [293.66,369.99,440,587.33,739.99].forEach(function(f,i){
+      tone({f:f,d:i===4?0.65:0.22,type:i%2?'sine':'triangle',g:0.05,at:i*0.1,wet:1.0});
+    });
+  },
+  lose:function(){
+    [293.66,261.63,220,174.61].forEach(function(f,i){
+      tone({f:f,d:i===3?0.65:0.26,type:'triangle',g:0.045,at:i*0.14,wet:0.9});
+    });
+  },
+  err:function(){
+    tone({f:170,f2:130,d:0.09,type:'triangle',g:0.045,wet:0.2});
+    tone({f:140,f2:105,d:0.1,type:'triangle',g:0.04,at:0.08,wet:0.2});
+  }
+};
+function sfx(name,arg){
+  if(!SND.on) return;
+  const f=SFX[name];
+  if(f){ try{ f(arg); }catch(e){} }
+}
+function soundLabel(){
+  const b=document.getElementById('soundBtn'); if(!b) return;
+  b.textContent=(SND.on?'🔊 ':'🔇 ')+t('snd_btn');
+  b.title=t(SND.on?'snd_on':'snd_off');
+  if(b.classList&&b.classList.toggle) b.classList.toggle('off',!SND.on);
+  if(b.setAttribute) b.setAttribute('aria-pressed',SND.on?'true':'false');
+}
+function setSound(on,remember){
+  SND.on=!!on;
+  if(remember!==false){ PROF.sound=SND.on; saveProfile(); }
+  soundLabel();
+  if(SND.on){ unlockAudio(); if(remember!==false) sfx('ui'); }
+}
+// 環境音楽（風の音＋穏やかな五音音階アルペジオ）
+const BGM_SCALE=[293.66,349.23,392.00,440.00,523.25,587.33,698.46,783.99];
+const BGM_BASS=[146.83,174.61,196.00,130.81];
+function startBgm(){
+  if(!BGM.on||!GESTURE||BGM.timer) return;
+  const c=audioCtx(true); if(!c) return;
+  try{
+    // 遠くの山の風（ループノイズ）
+    if(!BGM.wind&&c.createBuffer){
+      const sr=c.sampleRate||44100, len=sr*3, buf=c.createBuffer(1,len,sr), d=buf.getChannelData(0);
+      let last=0;
+      for(let i=0;i<len;i++){
+        const w=Math.random()*2-1;
+        last=(last+0.04*w)/1.04; // 柔らかいピンク/ブラウン寄りノイズ
+        d[i]=last*2.2;
+      }
+      const src=c.createBufferSource(); src.buffer=buf; src.loop=true;
+      const flt=c.createBiquadFilter(); flt.type='bandpass'; flt.frequency.value=340; flt.Q.value=1.1;
+      const g=c.createGain(); g.gain.value=0.016;
+      src.connect(flt); flt.connect(g); routeNode(g,0.5);
+      src.start();
+      BGM.wind=src; BGM.windG=g;
+    }
+  }catch(e){}
+  const pulse=function(){
+    if(!BGM.on){ stopBgm(); return; }
+    const c2=audioCtx(true);
+    if(c2&&c2.state==='running'){
+      const st=BGM.step++;
+      const note=BGM_SCALE[(st*3+Math.floor(Math.random()*3))%BGM_SCALE.length];
+      tone({f:note,d:1.6,atk:0.04,type:'sine',g:0.018,wet:0.95});
+      if(st%4===0){
+        const b=BGM_BASS[(Math.floor(st/4))%BGM_BASS.length];
+        tone({f:b,d:3.4,atk:0.35,type:'triangle',cut:420,g:0.022,wet:0.85});
+      }
+      if(st%3===1&&Math.random()<0.65){
+        const n2=BGM_SCALE[(st+2)%BGM_SCALE.length];
+        tone({f:n2,d:1.2,atk:0.03,type:'triangle',cut:1400,g:0.011,at:0.45,wet:0.9});
+      }
+    }
+    BGM.timer=setTimeout(pulse,1550+Math.floor(Math.random()*900));
+  };
+  BGM.timer=setTimeout(pulse,500);
+}
+function stopBgm(){
+  if(BGM.timer){ clearTimeout(BGM.timer); BGM.timer=null; }
+  if(BGM.wind){ try{ BGM.wind.stop(); }catch(e){} BGM.wind=null; BGM.windG=null; }
+}
+function bgmLabel(){
+  const b=document.getElementById('bgmBtn'); if(!b) return;
+  b.textContent=(BGM.on?'🎵 ':'🔇 ')+t('bgm_btn');
+  b.title=t(BGM.on?'bgm_on':'bgm_off');
+  if(b.classList&&b.classList.toggle) b.classList.toggle('off',!BGM.on);
+  if(b.setAttribute) b.setAttribute('aria-pressed',BGM.on?'true':'false');
+}
+function setBgm(on,remember){
+  BGM.on=!!on;
+  if(remember!==false){ PROF.bgm=BGM.on; saveProfile(); }
+  bgmLabel();
+  if(BGM.on){ unlockAudio(); startBgm(); if(remember!==false) sfx('ui'); }
+  else{ stopBgm(); if(remember!==false) sfx('ui'); }
+}
+
+/* =====================================================================
+   3. 3Dシーン（Three.js）：高低差のある盤面・兵・カメラ・演出
+   ===================================================================== */
+const TILE=1.0, HSTEP=0.52, BASE_Y=0.30;
+const TEAM={p:{main:0x2692ff,dark:0x10468a,light:0x8cd3ff,ring:0x4cc2ff,badge:'#1874e6',badgeDark:'#124785',border:'#69c8ff',flag:'#4cb4ff'},
+            e:{main:0xf2463a,dark:0x8c1814,light:0xffa69e,ring:0xff6b5e,badge:'#dc3228',badgeDark:'#7d221c',border:'#ff8378',flag:'#ff6257'}};
+const TERR_MAT={
+  plain:{color:0x84b55c},
+  forest:{color:0x3d8252},
+  mountain:{color:0x939ba6},
+  village:{color:0xd2b06f},
+  shrine:{color:0xebd078},
+  base:{color:0x7c8799},
+  water:{color:0x2b8ec4}
+};
+const SCENE={ready:false,heat:false,cells:[],units:new Map(),anims:[],particles:[],labels:[],board:null,busy:false,stars:null,motes:null,heatNums:null};
+let renderer=null,scene=null,camera=null,rayc=null,SHARED_TEX=null;
+let instSolid={},instWater=null,propTrees=null,propTreesTop=null,propTrunks=null,propPeaks=null,propSnow=null,propHouses=null,propRoofs=null,propWins=null,propSpire=null,propCrystals=null;
+let villageFlags=[],baseBadges={};
+let ownerInst={p:null,e:null},hlMove=null,hlHit=null,hlSummon=null,selRing=null,selRingOuter=null,hoverBox=null,baseTowers={},waterMat=null;
+const CAM={tx:0,ty:0.4,tz:0,px:0,py:0,pz:0,dist:20,tdist:20,az:0,taz:0,el:0.82,tel:0.82,min:7,max:80,shake:0};
+
+function tileX(x){ return (x-(S.cols-1)/2)*TILE; }
+function tileZ(y){ return (y-(S.rows-1)/2)*TILE; }
+function topY(x,y){ return BASE_Y+S.tiles[y][x].h*HSTEP; }
+function tilePos(x,y){ return {x:tileX(x),y:topY(x,y),z:tileZ(y)}; }
+function heatColor(h){
+  const pal=['#2e74a8','#3ba37c','#94bd4a','#e39f42','#f5ebd6'];
+  return pal[Math.max(0,Math.min(pal.length-1,h))];
+}
+function heightShade(tl){
+  const c=new THREE.Color(TERR_MAT[tl.t].color);
+  const k=0.76+0.105*Math.min(4,tl.h);                // 高いほど明るく、段差が明瞭に
+  return c.multiplyScalar(k);
+}
+function tileColor(tl){
+  if(SCENE.heat) return new THREE.Color(heatColor(tl.h));
+  return heightShade(tl);
+}
+function makeCanvasTex(w,h,draw){
+  const cv=document.createElement('canvas'); cv.width=w; cv.height=h;
+  draw(cv.getContext('2d'),w,h);
+  const tex=new THREE.CanvasTexture(cv);
+  if(THREE.SRGBColorSpace) tex.colorSpace=THREE.SRGBColorSpace;
+  tex.anisotropy=renderer?Math.min(4,renderer.capabilities.getMaxAnisotropy()):4;
+  tex.userData={shared:true};
+  return tex;
+}
+function getSharedTex(){
+  if(SHARED_TEX) return SHARED_TEX;
+  // マス上面：輪郭がはっきり読めるグリッド縁＋微細な質感
+  const top=makeCanvasTex(128,128,function(ctx,w,h){
+    ctx.fillStyle='#f2f4f0'; ctx.fillRect(0,0,w,h);
+    // 微細ノイズで質感を出す
+    for(let i=0;i<220;i++){
+      const rx=(i*73)%w, ry=(i*41)%h;
+      ctx.fillStyle=(i%2)?'rgba(255,255,255,0.10)':'rgba(0,0,0,0.06)';
+      ctx.fillRect(rx,ry,4,4);
+    }
+    // 左上の明るいハイライト縁
+    ctx.strokeStyle='rgba(255,255,255,0.34)'; ctx.lineWidth=4;
+    ctx.beginPath(); ctx.moveTo(5,h-5); ctx.lineTo(5,5); ctx.lineTo(w-5,5); ctx.stroke();
+    // マス境界の濃い枠線
+    ctx.strokeStyle='rgba(16,24,32,0.44)'; ctx.lineWidth=6;
+    ctx.strokeRect(2,2,w-4,h-4);
+  });
+  // マス側面：段差の壁（地層・岩壁）がひと目で読めるテクスチャ
+  const side=makeCanvasTex(128,128,function(ctx,w,h){
+    const grad=ctx.createLinearGradient(0,0,0,h);
+    grad.addColorStop(0,'#c6ccd4'); grad.addColorStop(0.55,'#a6b0ba'); grad.addColorStop(1,'#808b96');
+    ctx.fillStyle=grad; ctx.fillRect(0,0,w,h);
+    // 水平の地層ライン
+    for(let y=20;y<h;y+=24){
+      ctx.fillStyle='rgba(12,18,28,0.22)'; ctx.fillRect(0,y,w,4);
+      ctx.fillStyle='rgba(255,255,255,0.14)'; ctx.fillRect(0,y+4,w,2);
+    }
+    // 縦の岩目
+    ctx.fillStyle='rgba(12,18,28,0.16)';
+    ctx.fillRect(36,0,2,h); ctx.fillRect(92,0,2,h);
+    // 上面直下のくっきりした影
+    ctx.fillStyle='rgba(8,14,22,0.48)'; ctx.fillRect(0,0,w,10);
+    // 左右の境界
+    ctx.fillStyle='rgba(8,14,22,0.32)'; ctx.fillRect(0,0,4,h); ctx.fillRect(w-4,0,4,h);
+  });
+  // 水面テクスチャ
+  const water=makeCanvasTex(128,128,function(ctx,w,h){
+    ctx.fillStyle='#dceeff'; ctx.fillRect(0,0,w,h);
+    ctx.strokeStyle='rgba(255,255,255,0.48)'; ctx.lineWidth=4;
+    for(let y=22;y<h;y+=30){
+      ctx.beginPath(); ctx.moveTo(12,y); ctx.quadraticCurveTo(w*0.5,y-8,w-12,y+2); ctx.stroke();
+    }
+    ctx.strokeStyle='rgba(16,44,72,0.35)'; ctx.lineWidth=5;
+    ctx.strokeRect(2,2,w-4,h-4);
+  });
+  // 移動・攻撃・配置オーバーレイ枠テクスチャ（地形を隠さず輪郭を強調）
+  const overlay=makeCanvasTex(128,128,function(ctx,w,h){
+    ctx.fillStyle='rgba(255,255,255,0.28)'; ctx.fillRect(6,6,w-12,h-12);
+    ctx.strokeStyle='rgba(255,255,255,0.96)'; ctx.lineWidth=12;
+    ctx.strokeRect(6,6,w-12,h-12);
+  });
+  // 所有枠テクスチャ（村・望楼・本営の陣営枠）
+  const ownFrame=makeCanvasTex(128,128,function(ctx,w,h){
+    ctx.fillStyle='rgba(255,255,255,0.16)'; ctx.fillRect(6,6,w-12,h-12);
+    ctx.strokeStyle='rgba(255,255,255,0.95)'; ctx.lineWidth=14;
+    ctx.strokeRect(7,7,w-14,h-14);
+  });
+  // 崖（2段差以上）警告エッジテクスチャ
+  const cliff=makeCanvasTex(128,32,function(ctx,w,h){
+    ctx.fillStyle='#2a1d14'; ctx.fillRect(0,0,w,h);
+    ctx.fillStyle='#ffc64a';
+    for(let x=-16;x<w+16;x+=24){
+      ctx.beginPath(); ctx.moveTo(x,h); ctx.lineTo(x+12,0); ctx.lineTo(x+22,0); ctx.lineTo(x+10,h); ctx.closePath(); ctx.fill();
+    }
+  });
+  // 高度表示モード用の高さ数字テクスチャ（0〜4）
+  const digits=[];
+  for(let d=0;d<=4;d++){
+    digits.push(makeCanvasTex(64,64,function(ctx,w,h){
+      ctx.clearRect(0,0,w,h);
+      ctx.font='900 36px system-ui,sans-serif';
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.lineWidth=7; ctx.strokeStyle='rgba(8,14,24,0.88)';
+      ctx.strokeText(''+d,w/2,h/2+2);
+      ctx.fillStyle='#ffffff';
+      ctx.fillText(''+d,w/2,h/2+2);
+    }));
+  }
+  SHARED_TEX={top:top,side:side,water:water,overlay:overlay,ownFrame:ownFrame,cliff:cliff,digits:digits};
+  return SHARED_TEX;
+}
+
+function buildSky(){
+  // グラデーション空ドーム（視認性を高めた爽やかな高山トワイライト）
+  const skyGeo=new THREE.SphereGeometry(190,24,16);
+  const pos=skyGeo.attributes.position, cols=new Float32Array(pos.count*3);
+  const cTop=new THREE.Color(0x0c1b33), cMid=new THREE.Color(0x1f3b5e), cHor=new THREE.Color(0x3a5b7d), tmp=new THREE.Color();
+  for(let i=0;i<pos.count;i++){
+    const ny=Math.max(0,Math.min(1,(pos.getY(i)+30)/190));
+    if(ny<0.35) tmp.copy(cHor).lerp(cMid,ny/0.35);
+    else tmp.copy(cMid).lerp(cTop,(ny-0.35)/0.65);
+    cols[i*3]=tmp.r; cols[i*3+1]=tmp.g; cols[i*3+2]=tmp.b;
+  }
+  skyGeo.setAttribute('color',new THREE.BufferAttribute(cols,3));
+  const sky=new THREE.Mesh(skyGeo,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide,fog:false,depthWrite:false}));
+  scene.add(sky);
+
+  // 星空
+  const starN=200, sPos=new Float32Array(starN*3);
+  for(let i=0;i<starN;i++){
+    const th=Math.random()*Math.PI*2, ph=Math.random()*Math.PI*0.40+0.12, r=155;
+    sPos[i*3]=r*Math.cos(ph)*Math.cos(th);
+    sPos[i*3+1]=r*Math.sin(ph)+14;
+    sPos[i*3+2]=r*Math.cos(ph)*Math.sin(th);
+  }
+  const sGeo=new THREE.BufferGeometry();
+  sGeo.setAttribute('position',new THREE.BufferAttribute(sPos,3));
+  SCENE.stars=new THREE.Points(sGeo,new THREE.PointsMaterial({color:0xd8ebff,size:0.7,transparent:true,opacity:0.55,fog:false,depthWrite:false}));
+  scene.add(SCENE.stars);
+
+  // 戦場上空を漂う微細な光の塵
+  const mN=48, mPos=new Float32Array(mN*3);
+  for(let i=0;i<mN;i++){
+    mPos[i*3]=(Math.random()-0.5)*26;
+    mPos[i*3+1]=1.2+Math.random()*6.5;
+    mPos[i*3+2]=(Math.random()-0.5)*26;
+  }
+  const mGeo=new THREE.BufferGeometry();
+  mGeo.setAttribute('position',new THREE.BufferAttribute(mPos,3));
+  SCENE.motes=new THREE.Points(mGeo,new THREE.PointsMaterial({color:0xffe6b3,size:0.11,transparent:true,opacity:0.35,depthWrite:false}));
+  scene.add(SCENE.motes);
+}
+function initScene(){
+  const canvas=document.getElementById('view');
+  renderer=new THREE.WebGLRenderer({canvas:canvas,antialias:true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  renderer.shadowMap.enabled=true;
+  renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+  if(THREE.ACESFilmicToneMapping!==undefined){
+    renderer.toneMapping=THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure=1.15;
+  }
+  scene=new THREE.Scene();
+  scene.background=new THREE.Color(0x162b44);
+  scene.fog=new THREE.Fog(0x1b334f,56,165);
+  camera=new THREE.PerspectiveCamera(46,1,0.1,420);
+  rayc=new THREE.Raycaster();
+  buildSky();
+
+  const hemi=new THREE.HemisphereLight(0xdff0ff,0x3a4a58,1.38);
+  scene.add(hemi);
+  const sun=new THREE.DirectionalLight(0xfff0d4,2.15);
+  sun.position.set(14,28,12);
+  sun.castShadow=true;
+  sun.shadow.mapSize.set(2048,2048);
+  sun.shadow.bias=-0.0008;
+  const sc=sun.shadow.camera;
+  sc.near=1; sc.far=95; sc.left=-28; sc.right=28; sc.top=28; sc.bottom=-28;
+  scene.add(sun);
+  const fill=new THREE.DirectionalLight(0x8cb8e8,0.82);
+  fill.position.set(-14,12,-14);
+  scene.add(fill);
+
+  SCENE.board=new THREE.Group();
+  scene.add(SCENE.board);
+  bindCamera(canvas);
+  ['pointerdown','keydown','touchstart'].forEach(function(ev){
+    window.addEventListener(ev,function(){ markGesture(); },{once:true,passive:true});
+  });
+  window.addEventListener('resize',resizeView);
+  if(window.visualViewport&&window.visualViewport.addEventListener) window.visualViewport.addEventListener('resize',resizeView);
+  resizeView();
+  requestAnimationFrame(tick);
+  SCENE.ready=true;
+}
+function resizeView(){
+  if(!renderer) return;
+  const w=window.innerWidth||360,h=window.innerHeight||360;
+  renderer.setSize(w,h,false);
+  camera.aspect=w/Math.max(1,h);
+  camera.updateProjectionMatrix();
+}
+
+/* ---------- 盤面の構築 ---------- */
+function disposeGroup(g){
+  g.traverse(function(o){
+    if(o.geometry&&o.geometry.dispose) o.geometry.dispose();
+    if(o.material){
+      const ms=Array.isArray(o.material)?o.material:[o.material];
+      ms.forEach(function(m){
+        if(m.map&&(!m.map.userData||!m.map.userData.shared)&&m.map.dispose) m.map.dispose();
+        if(m.dispose) m.dispose();
+      });
+    }
+  });
+  while(g.children.length) g.remove(g.children[0]);
+}
+function makeInst(geo,mat,count,cells){
+  const m=new THREE.InstancedMesh(geo,mat,count);
+  m.userData.cells=cells;
+  m.castShadow=true; m.receiveShadow=true;
+  m.frustumCulled=false;
+  return m;
+}
+function buildBoard(){
+  while(SCENE.board.children.length){
+    const ch=SCENE.board.children[0];
+    SCENE.board.remove(ch);
+    disposeGroup(ch);
+  }
+  SCENE.anims.length=0;
+  for(let i=SCENE.particles.length-1;i>=0;i--){
+    const p=SCENE.particles[i];
+    scene.remove(p.mesh);
+    if(p.mesh.geometry) p.mesh.geometry.dispose();
+    if(p.mesh.material) p.mesh.material.dispose();
+  }
+  SCENE.particles.length=0;
+  propTrees=propTreesTop=propTrunks=propPeaks=propSnow=propHouses=propRoofs=propWins=propSpire=propCrystals=null;
+  villageFlags=[]; baseBadges={}; SCENE.heatNums=null;
+  instSolid={}; SCENE.units.forEach(function(g){ scene.remove(g); disposeGroup(g); }); SCENE.units.clear();
+  const tex=getSharedTex();
+  const cols=S.cols,rows=S.rows,n=cols*rows;
+  SCENE.cells=[];
+  const byType={},waterCells=[];
+  for(let y=0;y<rows;y++) for(let x=0;x<cols;x++){
+    const tl=S.tiles[y][x];
+    SCENE.cells.push({x:x,y:y,h:tl.h});
+    if(tl.t==='water'){ waterCells.push([x,y]); continue; }
+    (byType[tl.t]=byType[tl.t]||[]).push([x,y]);
+  }
+  // 台盤（高さ0マスの真下に収まる2段の石基壇）
+  const slabG=new THREE.BoxGeometry(cols*TILE+0.8,0.62,rows*TILE+0.8);
+  const slab=new THREE.Mesh(slabG,new THREE.MeshStandardMaterial({color:0x1b2c40,roughness:0.86,metalness:0.08}));
+  slab.position.set(0,-0.30,0);
+  slab.receiveShadow=true;
+  SCENE.board.add(slab);
+  const rimG=new THREE.BoxGeometry(cols*TILE+1.22,0.26,rows*TILE+1.22);
+  const rim=new THREE.Mesh(rimG,new THREE.MeshStandardMaterial({color:0x111d2c,roughness:0.9,metalness:0.12}));
+  rim.position.set(0,-0.56,0);
+  SCENE.board.add(rim);
+  // 盤の下に広がる海面
+  const seaG=new THREE.CircleGeometry(Math.max(cols,rows)*4.0,48);
+  const sea=new THREE.Mesh(seaG,new THREE.MeshStandardMaterial({color:0x12263c,roughness:0.35,metalness:0.22}));
+  sea.rotation.x=-Math.PI/2;
+  sea.position.y=-0.70;
+  sea.receiveShadow=false;
+  SCENE.board.add(sea);
+
+  // 各マス：上面は鮮やかなグリッド付きテクスチャ、側面は暗い岩壁・地層テクスチャ
+  const box=new THREE.BoxGeometry(TILE*0.992,1,TILE*0.992);
+  box.translate(0,0.5,0);
+  Object.keys(byType).forEach(function(t){
+    const cells=byType[t];
+    const matTop=new THREE.MeshStandardMaterial({color:0xffffff,map:tex.top,roughness:0.82,metalness:0.04});
+    const matSide=new THREE.MeshStandardMaterial({color:0xd2d8e0,map:tex.side,roughness:0.94,metalness:0.04});
+    if(t==='shrine'){ matTop.emissive=new THREE.Color(0x3a2a06); matTop.roughness=0.66; }
+    if(t==='mountain'){ matTop.roughness=0.90; }
+    const mats=[matSide,matSide,matTop,matSide,matSide,matSide];
+    const m=makeInst(box.clone(),mats,cells.length,cells);
+    const mtx=new THREE.Matrix4(),col=new THREE.Color();
+    cells.forEach(function(c,i){
+      const tl=S.tiles[c[1]][c[0]],hgt=BASE_Y+tl.h*HSTEP;
+      mtx.makeScale(1,hgt,1).setPosition(tileX(c[0]),0,tileZ(c[1]));
+      m.setMatrixAt(i,mtx);
+      m.setColorAt(i,col.copy(tileColor(tl)));
+    });
+    m.instanceMatrix.needsUpdate=true;
+    if(m.instanceColor) m.instanceColor.needsUpdate=true;
+    m.userData.type=t;
+    instSolid[t]=m;
+    SCENE.board.add(m);
+  });
+  // 水（高さ0の地面より少し低く窪ませて水面と認識しやすく）
+  const wcells=waterCells;
+  if(wcells.length){
+    waterMat=new THREE.MeshStandardMaterial({color:TERR_MAT.water.color,map:tex.water,roughness:0.16,metalness:0.24,transparent:true,opacity:0.88});
+    instWater=makeInst(box.clone(),waterMat,wcells.length,wcells);
+    const mtx=new THREE.Matrix4();
+    wcells.forEach(function(c,i){
+      mtx.makeScale(1,Math.max(0.10,BASE_Y-0.08),1).setPosition(tileX(c[0]),0,tileZ(c[1]));
+      instWater.setMatrixAt(i,mtx);
+    });
+    instWater.instanceMatrix.needsUpdate=true;
+    instWater.castShadow=false;
+    SCENE.board.add(instWater);
+  }else instWater=null;
+
+  buildCliffEdges();
+  buildHeightNumbers();
+  buildProps();
+  buildOverlays(n);
+  buildBaseTowers();
+  // 選択リング（くっきりした金色二重リング）
+  selRing=new THREE.Mesh(new THREE.TorusGeometry(0.45,0.048,8,28),
+    new THREE.MeshBasicMaterial({color:0xffe46b}));
+  selRing.rotation.x=-Math.PI/2;
+  selRing.visible=false;
+  SCENE.board.add(selRing);
+  selRingOuter=new THREE.Mesh(new THREE.RingGeometry(0.49,0.55,28),
+    new THREE.MeshBasicMaterial({color:0xfff6c2,transparent:true,opacity:0.55,side:THREE.DoubleSide,depthWrite:false}));
+  selRingOuter.rotation.x=-Math.PI/2;
+  selRingOuter.visible=false;
+  SCENE.board.add(selRingOuter);
+  // ホバーカーソル（白い四辺枠）
+  hoverBox=new THREE.Mesh(new THREE.PlaneGeometry(TILE*0.97,TILE*0.97),
+    new THREE.MeshBasicMaterial({color:0xffffff,map:tex.overlay,transparent:true,opacity:0.52,depthWrite:false}));
+  hoverBox.rotation.x=-Math.PI/2;
+  hoverBox.visible=false;
+  SCENE.board.add(hoverBox);
+  resetCamera(true);
+}
+function buildCliffEdges(){
+  // 2段差以上の崖エッジに警戒トリムを表示（山岳兵以外通行不可が一目で分かる）
+  const tex=getSharedTex();
+  const edges=[];
+  const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+  for(let y=0;y<S.rows;y++) for(let x=0;x<S.cols;x++){
+    const tl=S.tiles[y][x];
+    if(tl.t==='water') continue;
+    for(let d=0;d<4;d++){
+      const nx=x+dirs[d][0], ny=y+dirs[d][1];
+      if(nx<0||ny<0||nx>=S.cols||ny>=S.rows) continue;
+      const ntl=S.tiles[ny][nx];
+      if(ntl.t==='water') continue;
+      if(tl.h-ntl.h>=2){
+        edges.push({x:x,y:y,dx:dirs[d][0],dy:dirs[d][1]});
+      }
+    }
+  }
+  if(!edges.length) return;
+  const g=new THREE.BoxGeometry(TILE*0.96,0.036,0.085);
+  const mat=new THREE.MeshBasicMaterial({map:tex.cliff});
+  const inst=makeInst(g,mat,edges.length,[]);
+  inst.castShadow=false; inst.receiveShadow=false;
+  const mtx=new THREE.Matrix4(),q=new THREE.Quaternion(),v=new THREE.Vector3(),s=new THREE.Vector3(1,1,1);
+  const qRot=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),Math.PI/2);
+  const qId=new THREE.Quaternion();
+  edges.forEach(function(e,i){
+    const cx=tileX(e.x)+e.dx*0.455, cy=topY(e.x,e.y)+0.018, cz=tileZ(e.y)+e.dy*0.455;
+    v.set(cx,cy,cz);
+    q.copy(e.dx!==0?qRot:qId);
+    mtx.compose(v,q,s);
+    inst.setMatrixAt(i,mtx);
+  });
+  inst.instanceMatrix.needsUpdate=true;
+  SCENE.board.add(inst);
+}
+function buildHeightNumbers(){
+  // 高度表示モード時にマスの角へ高さ数字（0〜4）を表示
+  const tex=getSharedTex();
+  const grp=new THREE.Group();
+  const byH=[[],[],[],[],[]];
+  for(let y=0;y<S.rows;y++) for(let x=0;x<S.cols;x++){
+    const tl=S.tiles[y][x];
+    if(tl.t==='water') continue;
+    const h=Math.max(0,Math.min(4,tl.h));
+    byH[h].push([x,y]);
+  }
+  const pg=new THREE.PlaneGeometry(0.42,0.42);
+  pg.rotateX(-Math.PI/2);
+  const mtx=new THREE.Matrix4();
+  byH.forEach(function(list,h){
+    if(!list.length) return;
+    const mat=new THREE.MeshBasicMaterial({map:tex.digits[h],transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
+    const m=makeInst(pg.clone(),mat,list.length,[]);
+    m.castShadow=false; m.receiveShadow=false;
+    list.forEach(function(c,i){
+      mtx.identity().setPosition(tileX(c[0])+0.24,topY(c[0],c[1])+0.022,tileZ(c[1])+0.24);
+      m.setMatrixAt(i,mtx);
+    });
+    m.instanceMatrix.needsUpdate=true;
+    grp.add(m);
+  });
+  grp.visible=!!SCENE.heat;
+  SCENE.heatNums=grp;
+  SCENE.board.add(grp);
+}
+function buildProps(){
+  const rnd=RULES.mulberry(4242);
+  const trees=[],peaks=[],snows=[],houses=[],roofs=[],wins=[],spires=[],vPos=[];
+  const fOff=[[-0.31,-0.30],[0.31,-0.28],[-0.28,0.31],[0.30,0.30]];
+  const mOff=[[-0.29,-0.29],[0.29,-0.27],[0.0,-0.33]];
+  for(let y=0;y<S.rows;y++) for(let x=0;x<S.cols;x++){
+    const tl=S.tiles[y][x],p=tilePos(x,y);
+    if(tl.t==='forest'){
+      // マス外周に木を配置し、中央に立つユニットが隠れないようにする
+      for(let i=0;i<3;i++){
+        const o=fOff[(i+x+y)%4];
+        trees.push([p.x+o[0]+(rnd()-0.5)*0.08,p.y,p.z+o[1]+(rnd()-0.5)*0.08,0.58+rnd()*0.26,rnd()*6.28]);
+      }
+    }else if(tl.t==='mountain'){
+      // 岩峰もマス奥・外周に配置し、山の上のユニットをしっかり見せる
+      for(let i=0;i<2;i++){
+        const o=mOff[(i+x+y)%3];
+        const sc=0.46+rnd()*0.22;
+        const px=p.x+o[0]+(rnd()-0.5)*0.06, pz=p.z+o[1]+(rnd()-0.5)*0.06;
+        peaks.push([px,p.y,pz,sc,0.44+tl.h*0.12,rnd()*6.28]);
+        if(tl.h>=3) snows.push([px,p.y+0.44*sc,pz,sc*0.44,rnd()*6.28]);
+      }
+    }else if(tl.t==='village'){
+      // 家を隅に寄せ、陣営旗ポールを併設
+      const hx=p.x-0.21, hz=p.z-0.20;
+      houses.push([hx,p.y,hz]); roofs.push([hx,p.y+0.20,hz]); wins.push([hx,p.y+0.10,hz+0.138]);
+      vPos.push({x:x,y:y,px:p.x+0.28,py:p.y,pz:p.z-0.24});
+    }else if(tl.t==='shrine'){
+      // 望楼の尖塔を奥側へ配置し、中央に立つユニットと重ならないようにする
+      spires.push([p.x,p.y,p.z-0.26,x,y]);
+    }
+  }
+  if(trees.length){
+    const tg=new THREE.CylinderGeometry(0.032,0.048,0.16,5); tg.translate(0,0.08,0);
+    propTrunks=makeInst(tg,new THREE.MeshStandardMaterial({color:0x634329,roughness:0.95}),trees.length,[]);
+    const g1=new THREE.ConeGeometry(0.19,0.34,6); g1.translate(0,0.26,0);
+    propTrees=makeInst(g1,new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.84,flatShading:true}),trees.length,[]);
+    const g2=new THREE.ConeGeometry(0.13,0.26,6); g2.translate(0,0.43,0);
+    propTreesTop=makeInst(g2,new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.80,flatShading:true}),trees.length,[]);
+    const mtx=new THREE.Matrix4(),q=new THREE.Quaternion(),v=new THREE.Vector3(),s=new THREE.Vector3(),col=new THREE.Color();
+    const greens=[0x2c6b40,0x347d4b,0x245c36,0x3e8a52];
+    trees.forEach(function(t,i){
+      q.setFromAxisAngle(new THREE.Vector3(0,1,0),t[4]);
+      v.set(t[0],t[1],t[2]); s.set(t[3],t[3],t[3]);
+      mtx.compose(v,q,s);
+      propTrunks.setMatrixAt(i,mtx);
+      propTrees.setMatrixAt(i,mtx);
+      propTreesTop.setMatrixAt(i,mtx);
+      col.setHex(greens[i%greens.length]);
+      propTrees.setColorAt(i,col);
+      propTreesTop.setColorAt(i,col.clone().multiplyScalar(1.14));
+    });
+    propTrunks.instanceMatrix.needsUpdate=true;
+    propTrees.instanceMatrix.needsUpdate=true; if(propTrees.instanceColor) propTrees.instanceColor.needsUpdate=true;
+    propTreesTop.instanceMatrix.needsUpdate=true; if(propTreesTop.instanceColor) propTreesTop.instanceColor.needsUpdate=true;
+    SCENE.board.add(propTrunks); SCENE.board.add(propTrees); SCENE.board.add(propTreesTop);
+  }
+  if(peaks.length){
+    const g=new THREE.ConeGeometry(0.38,0.62,5); g.translate(0,0.31,0);
+    propPeaks=makeInst(g,new THREE.MeshStandardMaterial({color:0xadb5bf,roughness:0.90,flatShading:true}),peaks.length,[]);
+    const mtx=new THREE.Matrix4(),q=new THREE.Quaternion(),v=new THREE.Vector3(),s=new THREE.Vector3();
+    peaks.forEach(function(t,i){
+      q.setFromAxisAngle(new THREE.Vector3(0,1,0),t[5]);
+      v.set(t[0],t[1],t[2]); s.set(t[3],t[3],t[3]);
+      mtx.compose(v,q,s); propPeaks.setMatrixAt(i,mtx);
+    });
+    propPeaks.instanceMatrix.needsUpdate=true;
+    SCENE.board.add(propPeaks);
+  }
+  if(snows.length){
+    const sg=new THREE.ConeGeometry(0.38,0.46,5); sg.translate(0,0.23,0);
+    propSnow=makeInst(sg,new THREE.MeshStandardMaterial({color:0xf2f7fc,roughness:0.55,flatShading:true}),snows.length,[]);
+    const mtx=new THREE.Matrix4(),q=new THREE.Quaternion(),v=new THREE.Vector3(),s=new THREE.Vector3();
+    snows.forEach(function(t,i){
+      q.setFromAxisAngle(new THREE.Vector3(0,1,0),t[4]);
+      v.set(t[0],t[1],t[2]); s.set(t[3],t[3],t[3]);
+      mtx.compose(v,q,s); propSnow.setMatrixAt(i,mtx);
+    });
+    propSnow.instanceMatrix.needsUpdate=true;
+    SCENE.board.add(propSnow);
+  }
+  if(houses.length){
+    const g=new THREE.BoxGeometry(0.30,0.22,0.26); g.translate(0,0.11,0);
+    propHouses=makeInst(g,new THREE.MeshStandardMaterial({color:0xe0cca6,roughness:0.85}),houses.length,[]);
+    const rg=new THREE.ConeGeometry(0.26,0.20,4); rg.translate(0,0.10,0);
+    propRoofs=makeInst(rg,new THREE.MeshStandardMaterial({color:0xb8523d,roughness:0.78,flatShading:true}),roofs.length,[]);
+    const wg=new THREE.BoxGeometry(0.08,0.08,0.02);
+    propWins=makeInst(wg,new THREE.MeshStandardMaterial({color:0xffe296,emissive:new THREE.Color(0xeb9e2f),emissiveIntensity:1.1}),wins.length,[]);
+    const mtx=new THREE.Matrix4();
+    houses.forEach(function(t,i){ mtx.identity().setPosition(t[0],t[1],t[2]); propHouses.setMatrixAt(i,mtx); });
+    roofs.forEach(function(t,i){ mtx.identity().setPosition(t[0],t[1],t[2]); propRoofs.setMatrixAt(i,mtx); });
+    wins.forEach(function(t,i){ mtx.identity().setPosition(t[0],t[1],t[2]); propWins.setMatrixAt(i,mtx); });
+    propHouses.instanceMatrix.needsUpdate=true; propRoofs.instanceMatrix.needsUpdate=true; propWins.instanceMatrix.needsUpdate=true;
+    SCENE.board.add(propHouses); SCENE.board.add(propRoofs); SCENE.board.add(propWins);
+    // 村の陣営旗（所有権が変わると青・赤・中立に色変化）
+    const poleGeo=new THREE.CylinderGeometry(0.018,0.022,0.52,5);
+    const poleMat=new THREE.MeshStandardMaterial({color:0xd8d2c5,roughness:0.5,metalness:0.4});
+    const flagGeo=new THREE.BoxGeometry(0.22,0.14,0.02);
+    vPos.forEach(function(vp){
+      const fg=new THREE.Group();
+      const pole=new THREE.Mesh(poleGeo,poleMat); pole.position.y=0.26; fg.add(pole);
+      const fmat=new THREE.MeshStandardMaterial({color:0xead8a4,emissive:new THREE.Color(0x3a2e10),emissiveIntensity:0.35,roughness:0.6});
+      const fl=new THREE.Mesh(flagGeo,fmat); fl.position.set(0.11,0.44,0); fg.add(fl);
+      fg.position.set(vp.px,vp.py,vp.pz);
+      SCENE.board.add(fg);
+      villageFlags.push({x:vp.x,y:vp.y,mat:fmat,mesh:fl});
+    });
+  }
+  if(spires.length){
+    const g=new THREE.CylinderGeometry(0.055,0.15,0.52,6); g.translate(0,0.26,0);
+    propSpire=makeInst(g,new THREE.MeshStandardMaterial({color:0xf0cf82,roughness:0.42,metalness:0.25,emissive:new THREE.Color(0x402f08)}),spires.length,[]);
+    const cg=new THREE.OctahedronGeometry(0.13,0);
+    propCrystals=makeInst(cg,new THREE.MeshBasicMaterial({color:0xffffff}),spires.length,[]);
+    propCrystals.userData.bases=spires.slice();
+    const mtx=new THREE.Matrix4(),col=new THREE.Color(0xffe07d);
+    spires.forEach(function(t,i){
+      mtx.identity().setPosition(t[0],t[1],t[2]); propSpire.setMatrixAt(i,mtx);
+      mtx.identity().setPosition(t[0],t[1]+0.70,t[2]); propCrystals.setMatrixAt(i,mtx);
+      propCrystals.setColorAt(i,col);
+    });
+    propSpire.instanceMatrix.needsUpdate=true;
+    propCrystals.instanceMatrix.needsUpdate=true;
+    if(propCrystals.instanceColor) propCrystals.instanceColor.needsUpdate=true;
+    SCENE.board.add(propSpire); SCENE.board.add(propCrystals);
+  }
+}
+function buildOverlays(n){
+  const tex=getSharedTex();
+  const g=new THREE.PlaneGeometry(TILE*0.95,TILE*0.95);
+  g.rotateX(-Math.PI/2);
+  function mkOv(color,map,op){
+    const mat=new THREE.MeshBasicMaterial({color:color,map:map,transparent:true,opacity:op,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
+    const m=makeInst(g.clone(),mat,n,[]);
+    m.castShadow=false; m.receiveShadow=false; m.count=0;
+    SCENE.board.add(m);
+    return m;
+  }
+  ownerInst.p=mkOv(0x32a6ff,tex.ownFrame,0.78);
+  ownerInst.e=mkOv(0xff5245,tex.ownFrame,0.78);
+  hlMove=mkOv(0x3ef27d,tex.overlay,0.86);
+  hlHit=mkOv(0xff7729,tex.overlay,0.95);
+  hlSummon=mkOv(0x4ed6ff,tex.overlay,0.88);
+}
+function fillOverlay(mesh,list){
+  const mtx=new THREE.Matrix4();
+  (list||[]).forEach(function(c,i){
+    mtx.identity().setPosition(tileX(c.x),topY(c.x,c.y)+0.025,tileZ(c.y));
+    mesh.setMatrixAt(i,mtx);
+  });
+  mesh.count=(list||[]).length;
+  mesh.instanceMatrix.needsUpdate=true;
+  mesh.visible=mesh.count>0;
+}
+function rrect(ctx,x,y,w,h,r){
+  const rr=Math.min(r,w/2,h/2);
+  ctx.beginPath();
+  ctx.moveTo(x+rr,y); ctx.arcTo(x+w,y,x+w,y+h,rr);
+  ctx.arcTo(x+w,y+h,x,y+h,rr); ctx.arcTo(x,y+h,x,y,rr);
+  ctx.arcTo(x,y,x+w,y,rr); ctx.closePath();
+}
+function makeBaseBadge(side){
+  const cv=document.createElement('canvas'); cv.width=240; cv.height=78;
+  const tex=new THREE.CanvasTexture(cv);
+  if(THREE.SRGBColorSpace) tex.colorSpace=THREE.SRGBColorSpace;
+  const mat=new THREE.SpriteMaterial({map:tex,transparent:true,depthTest:false});
+  const sp=new THREE.Sprite(mat);
+  sp.scale.set(1.18,0.38,1);
+  sp.position.y=1.68;
+  sp.renderOrder=18;
+  sp.raycast=function(){};
+  sp.userData={cv:cv,tex:tex,key:''};
+  return sp;
+}
+function updateBaseBadges(){
+  if(!S) return;
+  [RULES.P,RULES.E].forEach(function(side){
+    const sp=baseBadges[side]; if(!sp) return;
+    const b=S.basePos[side];
+    sp.position.y=(b&&RULES.unitAt(S,b.x,b.y))?2.28:1.72;
+    const hp=Math.max(0,S.baseHp[side]), mx=(S.baseMax&&S.baseMax[side])||hp||1;
+    const key=side+'|'+hp+'|'+mx+'|'+LANG;
+    if(sp.userData.key===key) return;
+    sp.userData.key=key;
+    const cv=sp.userData.cv, ctx=cv.getContext('2d'), w=cv.width, h=cv.height, tm=TEAM[side];
+    ctx.clearRect(0,0,w,h);
+    // 背景角丸パネル
+    ctx.fillStyle='rgba(7,14,24,0.92)';
+    ctx.strokeStyle=tm.border; ctx.lineWidth=5;
+    rrect(ctx,4,4,w-8,h-8,14); ctx.fill(); ctx.stroke();
+    // タイトル＋HP数値
+    ctx.fillStyle='#ffffff'; ctx.font='800 26px system-ui,sans-serif';
+    ctx.textAlign='left'; ctx.textBaseline='middle';
+    ctx.fillText('★ '+t('k_base'),16,27);
+    ctx.textAlign='right'; ctx.fillStyle='#ffe89e';
+    ctx.fillText(hp+'/'+mx,w-16,27);
+    // HPバー
+    const bx=16, by=48, bw=w-32, bh=16, r=Math.max(0,Math.min(1,hp/mx));
+    ctx.fillStyle='rgba(255,255,255,0.16)';
+    rrect(ctx,bx,by,bw,bh,6); ctx.fill();
+    if(r>0){
+      ctx.fillStyle=side===RULES.P?'#3cb4ff':'#ff5e52';
+      rrect(ctx,bx,by,Math.max(8,bw*r),bh,6); ctx.fill();
+    }
+    sp.userData.tex.needsUpdate=true;
+  });
+}
+function buildBaseTowers(){
+  baseTowers={}; baseBadges={};
+  [RULES.P,RULES.E].forEach(function(side){
+    const b=S.basePos[side],tm=TEAM[side],g=new THREE.Group();
+    const keepMat=new THREE.MeshStandardMaterial({color:tm.dark,roughness:0.72,metalness:0.12});
+    const keep=new THREE.Mesh(new THREE.BoxGeometry(0.62,0.64,0.62),keepMat);
+    keep.position.y=0.32; keep.castShadow=true; g.add(keep);
+    // 四隅の胸壁
+    const turGeo=new THREE.BoxGeometry(0.16,0.16,0.16);
+    [[-0.27,0.68,-0.27],[0.27,0.68,-0.27],[-0.27,0.68,0.27],[0.27,0.68,0.27]].forEach(function(cp){
+      const tur=new THREE.Mesh(turGeo,keepMat);
+      tur.position.set(cp[0],cp[1],cp[2]); tur.castShadow=true; g.add(tur);
+    });
+    const roof=new THREE.Mesh(new THREE.ConeGeometry(0.50,0.40,4),
+      new THREE.MeshStandardMaterial({color:tm.main,roughness:0.48,metalness:0.15,flatShading:true}));
+    roof.position.y=0.84; roof.castShadow=true; g.add(roof);
+    const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.022,0.022,0.54,6),
+      new THREE.MeshStandardMaterial({color:0xe5dfd0,roughness:0.35,metalness:0.6}));
+    pole.position.y=1.22; g.add(pole);
+    const flag=new THREE.Mesh(new THREE.PlaneGeometry(0.38,0.22),
+      new THREE.MeshStandardMaterial({color:tm.light,emissive:new THREE.Color(tm.main),emissiveIntensity:0.45,side:THREE.DoubleSide,roughness:0.6}));
+    flag.position.set(0.20,1.35,0); flag.name='flag'; g.add(flag);
+    const badge=makeBaseBadge(side);
+    g.add(badge);
+    baseBadges[side]=badge;
+    const p=tilePos(b.x,b.y);
+    g.position.set(p.x,p.y,p.z);
+    g.userData.baseSide=side;
+    baseTowers[side]=g;
+    SCENE.board.add(g);
+  });
+}
+
+/* ---------- 兵のモデル（視認性・兵科識別強化＋頭上プレート） ---------- */
+function unitMaterials(side){
+  const tm=TEAM[side];
+  return {
+    body:new THREE.MeshStandardMaterial({color:tm.main,roughness:0.55,metalness:0.10}),
+    dark:new THREE.MeshStandardMaterial({color:tm.dark,roughness:0.68,metalness:0.10}),
+    skin:new THREE.MeshStandardMaterial({color:0xf5cfa8,roughness:0.75}),
+    metal:new THREE.MeshStandardMaterial({color:0xe6edf4,roughness:0.24,metalness:0.72}),
+    wood:new THREE.MeshStandardMaterial({color:0xa86f38,roughness:0.82}),
+    horse:new THREE.MeshStandardMaterial({color:0x6e472b,roughness:0.84}),
+    fur:new THREE.MeshStandardMaterial({color:0xf0f4f8,roughness:0.88}),
+    gold:new THREE.MeshStandardMaterial({color:0xf7cc59,roughness:0.35,metalness:0.45}),
+    accent:new THREE.MeshStandardMaterial({color:tm.light,roughness:0.45,metalness:0.15})
+  };
+}
+function makeUnitBadge(){
+  const cv=document.createElement('canvas'); cv.width=256; cv.height=112;
+  const tex=new THREE.CanvasTexture(cv);
+  if(THREE.SRGBColorSpace) tex.colorSpace=THREE.SRGBColorSpace;
+  const mat=new THREE.SpriteMaterial({map:tex,transparent:true,depthTest:false});
+  const sp=new THREE.Sprite(mat);
+  sp.scale.set(0.96,0.42,1);
+  sp.renderOrder=22;
+  sp.raycast=function(){};
+  sp.userData={cv:cv,tex:tex,key:''};
+  return sp;
+}
+function updateUnitBadge(g,u){
+  const sp=g.userData.badge; if(!sp) return;
+  const A=RULES.TYPES[u.type], max=A.hp, hp=Math.max(0,u.hp);
+  const acted=!!(u.side===S.phase&&u.acted);
+  const sel=(S.sel===u.id);
+  const ready=(u.side===RULES.P&&S.phase===RULES.P&&!u.acted&&!S.over);
+  const key=u.type+'|'+u.side+'|'+hp+'|'+max+'|'+(acted?1:0)+'|'+(sel?1:0)+'|'+(ready?1:0)+'|'+LANG;
+  if(sp.userData.key===key) return;
+  sp.userData.key=key;
+  const cv=sp.userData.cv, ctx=cv.getContext('2d'), w=cv.width, h=cv.height, tm=TEAM[u.side];
+  ctx.clearRect(0,0,w,h);
+  // 本体背景
+  ctx.fillStyle=acted?'rgba(10,16,26,0.80)':'rgba(6,12,22,0.94)';
+  ctx.strokeStyle=sel?'#ffe46b':(acted?'rgba(140,160,180,0.65)':tm.border);
+  ctx.lineWidth=sel?8:5;
+  rrect(ctx,5,5,w-10,h-10,18); ctx.fill(); ctx.stroke();
+  // 左：陣営カラー＋兵科アイコン文字
+  ctx.fillStyle=acted?tm.badgeDark:tm.badge;
+  rrect(ctx,10,10,88,h-20,13); ctx.fill();
+  ctx.font='900 54px "Hiragino Kaku Gothic ProN","Yu Gothic UI",system-ui,sans-serif';
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillStyle='rgba(0,0,0,0.45)'; ctx.fillText(uglyph(u.type),56,h/2+5);
+  ctx.fillStyle=acted?'#c8d6e5':'#ffffff'; ctx.fillText(uglyph(u.type),54,h/2+2);
+  // 右上：HP数値＋行動可マーク
+  ctx.textAlign='left'; ctx.textBaseline='middle';
+  ctx.font='900 40px system-ui,sans-serif';
+  const hpStr=''+hp, hpW=ctx.measureText(hpStr).width;
+  ctx.fillStyle=acted?'#aebcc9':'#ffffff';
+  ctx.fillText(hpStr,110,39);
+  ctx.font='700 22px system-ui,sans-serif';
+  ctx.fillStyle='rgba(195,212,230,0.78)';
+  ctx.fillText('/'+max,112+hpW,44);
+  // 行動状態ドット（自軍待機中＝明るい緑ドット、行動済＝✓）
+  if(ready){
+    ctx.fillStyle='#55ff99';
+    ctx.beginPath(); ctx.arc(w-26,34,11,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle='#0a2618'; ctx.lineWidth=3; ctx.stroke();
+  }else if(acted){
+    ctx.fillStyle='#94a8bc'; ctx.font='900 28px system-ui,sans-serif';
+    ctx.textAlign='right'; ctx.fillText('✓',w-16,38);
+  }
+  // 右下：くっきりしたHPバー
+  const bx=108, by=68, bw=w-124, bh=24, ratio=Math.max(0,Math.min(1,hp/max));
+  ctx.fillStyle='rgba(255,255,255,0.18)';
+  rrect(ctx,bx,by,bw,bh,8); ctx.fill();
+  if(ratio>0){
+    ctx.fillStyle=ratio>0.6?'#52eb94':(ratio>0.3?'#ffd046':'#ff5a52');
+    rrect(ctx,bx,by,Math.max(10,bw*ratio),bh,8); ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,0.28)';
+    rrect(ctx,bx+2,by+2,Math.max(6,bw*ratio-4),bh*0.38,4); ctx.fill();
+  }
+  sp.userData.tex.needsUpdate=true;
+}
+function buildUnit(type,side){
+  const M=unitMaterials(side),g=new THREE.Group(),body=new THREE.Group(),parts=[];
+  body.scale.setScalar(1.28);
+  g.add(body);
+  function add(mesh,mat,x,y,z){
+    mesh.material=mat; mesh.position.set(x,y,z); mesh.castShadow=true;
+    body.add(mesh); parts.push(mesh);
+    return mesh;
+  }
+  const torso=new THREE.CapsuleGeometry(0.14,0.20,4,8);
+  const head=new THREE.SphereGeometry(0.105,10,8);
+  if(type==='ki'){                                        // 騎兵：馬＋陣営馬衣＋旗付きランス
+    const horse=new THREE.Mesh(new THREE.BoxGeometry(0.22,0.20,0.46));
+    add(horse,M.horse,0,0.24,0);
+    const caparison=new THREE.Mesh(new THREE.BoxGeometry(0.24,0.14,0.28));
+    add(caparison,M.body,0,0.26,-0.02);
+    const hh=new THREE.Mesh(new THREE.BoxGeometry(0.13,0.18,0.16));
+    add(hh,M.horse,0,0.42,0.24);
+    const leg=new THREE.BoxGeometry(0.06,0.24,0.06);
+    [[-0.08,0.12,-0.16],[0.08,0.12,-0.16],[-0.08,0.12,0.16],[0.08,0.12,0.16]].forEach(function(p){
+      add(new THREE.Mesh(leg),M.horse,p[0],p[1],p[2]);
+    });
+    add(new THREE.Mesh(torso),M.body,0,0.58,-0.02);
+    add(new THREE.Mesh(head),M.skin,0,0.80,-0.02);
+    const helm=new THREE.Mesh(new THREE.ConeGeometry(0.12,0.15,8));
+    add(helm,M.metal,0,0.92,-0.02);
+    const lance=new THREE.Mesh(new THREE.CylinderGeometry(0.022,0.026,0.82,6));
+    lance.rotation.x=Math.PI/3.2;
+    add(lance,M.wood,0.21,0.68,0.18);
+    const penn=new THREE.Mesh(new THREE.BoxGeometry(0.02,0.14,0.20));
+    add(penn,M.accent,0.21,0.82,0.44);
+  }else if(type==='yu'){                                  // 弓兵：大きな黄金長弓＋フード＆矢筒
+    add(new THREE.Mesh(torso),M.body,0,0.34,0);
+    add(new THREE.Mesh(head),M.skin,0,0.58,0);
+    const hood=new THREE.Mesh(new THREE.ConeGeometry(0.14,0.18,8));
+    add(hood,M.dark,0,0.66,0);
+    const cape=new THREE.Mesh(new THREE.BoxGeometry(0.22,0.26,0.06));
+    add(cape,M.accent,0,0.34,-0.14);
+    const bow=new THREE.Mesh(new THREE.TorusGeometry(0.23,0.028,6,14,Math.PI*1.15));
+    bow.rotation.y=Math.PI/2;
+    add(bow,M.gold,0.22,0.44,0.08);
+    const quiv=new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.055,0.28,6));
+    quiv.rotation.z=0.5;
+    add(quiv,M.wood,-0.15,0.44,-0.10);
+  }else if(type==='ya'){                                  // 槍兵：長大な穂先＆房付き長槍＋盾
+    add(new THREE.Mesh(torso),M.body,0,0.34,0);
+    add(new THREE.Mesh(head),M.skin,0,0.58,0);
+    const helm=new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.14,0.15,8));
+    add(helm,M.metal,0,0.69,0);
+    const pike=new THREE.Mesh(new THREE.CylinderGeometry(0.024,0.024,1.12,6));
+    add(pike,M.wood,0.22,0.66,0.04);
+    const tip=new THREE.Mesh(new THREE.ConeGeometry(0.065,0.22,6));
+    add(tip,M.metal,0.22,1.28,0.04);
+    const tassel=new THREE.Mesh(new THREE.SphereGeometry(0.055,6,6));
+    add(tassel,M.accent,0.22,1.12,0.04);
+    const sh=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.36,0.28));
+    add(sh,M.accent,-0.21,0.38,0.04);
+  }else if(type==='mi'){                                  // 山岳兵：金縁の山岳帽＋白毛皮マント＋大型戦斧
+    add(new THREE.Mesh(torso),M.body,0,0.34,0);
+    add(new THREE.Mesh(head),M.skin,0,0.58,0);
+    const brim=new THREE.Mesh(new THREE.CylinderGeometry(0.20,0.20,0.03,8));
+    add(brim,M.gold,0,0.65,0);
+    const hat=new THREE.Mesh(new THREE.ConeGeometry(0.15,0.16,7));
+    add(hat,M.dark,0,0.74,0);
+    const pack=new THREE.Mesh(new THREE.BoxGeometry(0.22,0.22,0.14));
+    add(pack,M.fur,0,0.40,-0.16);
+    const axe=new THREE.Mesh(new THREE.CylinderGeometry(0.025,0.025,0.52,6));
+    axe.rotation.z=0.55;
+    add(axe,M.wood,0.22,0.52,0.05);
+    const blade=new THREE.Mesh(new THREE.BoxGeometry(0.20,0.15,0.04));
+    add(blade,M.metal,0.36,0.70,0.05);
+  }else{                                                  // 歩兵：大型陣営盾＋掲げた幅広剣＋兜飾り
+    add(new THREE.Mesh(torso),M.body,0,0.34,0);
+    add(new THREE.Mesh(head),M.skin,0,0.58,0);
+    const helm=new THREE.Mesh(new THREE.SphereGeometry(0.12,10,7,0,6.28,0,1.35));
+    add(helm,M.metal,0,0.62,0);
+    const crest=new THREE.Mesh(new THREE.BoxGeometry(0.04,0.10,0.18));
+    add(crest,M.accent,0,0.74,0);
+    const sw=new THREE.Mesh(new THREE.BoxGeometry(0.045,0.42,0.08));
+    add(sw,M.metal,0.21,0.48,0.06);
+    const sh=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.38,0.32));
+    add(sh,M.accent,-0.21,0.38,0.05);
+  }
+  // 足元の高コントラスト台座（暗色ディスク＋鮮やかな陣営リング）
+  const disc=new THREE.Mesh(new THREE.CircleGeometry(0.41,24),
+    new THREE.MeshBasicMaterial({color:0x0a121e,transparent:true,opacity:0.78,depthWrite:false}));
+  disc.rotation.x=-Math.PI/2; disc.position.y=0.015;
+  g.add(disc);
+  const ringMat=new THREE.MeshBasicMaterial({color:TEAM[side].ring,transparent:true,opacity:0.95,side:THREE.DoubleSide,depthWrite:false});
+  const ring=new THREE.Mesh(new THREE.RingGeometry(0.35,0.44,24),ringMat);
+  ring.rotation.x=-Math.PI/2; ring.position.y=0.022;
+  g.add(ring);
+  // カメラ正面を向く高精細ユニットプレート（兵科アイコン＋HP）
+  const badge=makeUnitBadge();
+  badge.position.y=(type==='ki'?1.82:1.58);
+  g.add(badge);
+  g.userData={type:type,side:side,body:body,parts:parts,ringMat:ringMat,badge:badge,
+              base:parts.map(function(m){ return m.material.color.getHex(); })};
+  return g;
+}
+function syncUnits(){
+  const seen={};
+  S.units.forEach(function(u){
+    seen[u.id]=1;
+    let g=SCENE.units.get(u.id);
+    if(!g){
+      g=buildUnit(u.type,u.side);
+      g.position.set(tileX(u.x),topY(u.x,u.y),tileZ(u.y));
+      scene.add(g);
+      SCENE.units.set(u.id,g);
+      g.userData.appear=performance.now();
+    }
+    g.userData.unitId=u.id;
+    g.userData.side=u.side;
+    if(!SCENE.anims.some(function(a){ return a.id===u.id; })){
+      g.position.x=tileX(u.x); g.position.z=tileZ(u.y); g.position.y=topY(u.x,u.y);
+    }
+    setDim(g,!!(u.side===S.phase&&u.acted));
+    updateUnitBadge(g,u);
+    const foe=S.basePos[u.side===RULES.P?RULES.E:RULES.P];
+    g.lookAt(tileX(foe.x),g.position.y,tileZ(foe.y));
+  });
+  Array.from(SCENE.units.keys()).forEach(function(id){
+    if(!seen[id]){
+      const g=SCENE.units.get(id);
+      scene.remove(g); disposeGroup(g);
+      SCENE.units.delete(id);
+    }
+  });
+}
+function setDim(g,on){
+  const ud=g.userData;
+  if(ud.dim===on) return;
+  ud.dim=on;
+  const muted=new THREE.Color(0x364250);
+  ud.parts.forEach(function(m,i){
+    const c=new THREE.Color(ud.base[i]);
+    if(on) c.lerp(muted,0.38); // 行動済みでも青・赤の陣営色はしっかり判別可能
+    m.material.color.copy(c);
+    m.material.transparent=false;
+    m.material.opacity=1;
+  });
+  if(ud.ringMat) ud.ringMat.opacity=on?0.40:0.95;
+}
+
+/* ---------- ハイライト・選択 ---------- */
+function highlightSets(){
+  const mv=[],hit=[],sm=[],own={p:[],e:[]};
+  for(let y=0;y<S.rows;y++) for(let x=0;x<S.cols;x++){
+    const tl=S.tiles[y][x];
+    if((tl.t==='village'||tl.t==='shrine'||tl.t==='base')&&tl.owner) own[tl.owner].push({x:x,y:y});
+  }
+  if(S.over||S.phase!==RULES.P) return {mv:mv,hit:hit,sm:sm,own:own};
+  if(S.summon){
+    RULES.legalSummon(S,RULES.P,S.summon).forEach(function(p){ sm.push(p); });
+    return {mv:mv,hit:hit,sm:sm,own:own};
+  }
+  const u=RULES.unitById(S,S.sel);
+  if(!u) return {mv:mv,hit:hit,sm:sm,own:own};
+  if(!u.moved){
+    const r=RULES.reachable(S,u);
+    for(const key in r){
+      const k=+key,x=k%S.cols,y=Math.floor(k/S.cols);
+      if(!(x===u.x&&y===u.y)) mv.push({x:x,y:y,cost:r[key]});
+    }
+  }
+  if(!u.acted) RULES.targetsFrom(S,u,u.x,u.y).forEach(function(t){
+    hit.push(t.kind==='unit'?{x:t.u.x,y:t.u.y}:{x:t.x,y:t.y});
+  });
+  return {mv:mv,hit:hit,sm:sm,own:own};
+}
+function refreshOverlay(){
+  if(!SCENE.ready||!S) return;
+  const hs=highlightSets();
+  fillOverlay(hlMove,hs.mv);
+  fillOverlay(hlHit,hs.hit);
+  fillOverlay(hlSummon,hs.sm);
+  fillOverlay(ownerInst.p,hs.own.p);
+  fillOverlay(ownerInst.e,hs.own.e);
+  // 村の陣営旗カラー更新
+  villageFlags.forEach(function(vf){
+    const own=S.tiles[vf.y][vf.x].owner;
+    if(own===RULES.P){ vf.mat.color.setHex(0x4cb8ff); vf.mat.emissive.setHex(0x0c4488); }
+    else if(own===RULES.E){ vf.mat.color.setHex(0xff5e52); vf.mat.emissive.setHex(0x7a1610); }
+    else{ vf.mat.color.setHex(0xead8a4); vf.mat.emissive.setHex(0x3a2e10); }
+  });
+  // 望楼クリスタルの陣営カラー更新
+  if(propCrystals&&propCrystals.userData.bases){
+    const col=new THREE.Color();
+    propCrystals.userData.bases.forEach(function(b,i){
+      const own=S.tiles[b[4]][b[3]].owner;
+      col.setHex(own===RULES.P?0x5ccaff:(own===RULES.E?0xff685e:0xffe27a));
+      propCrystals.setColorAt(i,col);
+    });
+    if(propCrystals.instanceColor) propCrystals.instanceColor.needsUpdate=true;
+  }
+  updateBaseBadges();
+  const u=RULES.unitById(S,S.sel);
+  if(u&&SCENE.units.get(u.id)){
+    const py=topY(u.x,u.y)+0.04;
+    selRing.visible=true;
+    selRing.position.set(tileX(u.x),py,tileZ(u.y));
+    if(selRingOuter){ selRingOuter.visible=true; selRingOuter.position.set(tileX(u.x),py+0.005,tileZ(u.y)); }
+  }else{
+    selRing.visible=false;
+    if(selRingOuter) selRingOuter.visible=false;
+  }
+}
+function refreshTileColors(){
+  Object.keys(instSolid).forEach(function(t){
+    const m=instSolid[t],cells=m.userData.cells,col=new THREE.Color();
+    cells.forEach(function(c,i){
+      const tt=S.tiles[c[1]][c[0]];
+      m.setColorAt(i,col.copy(tileColor(tt)));
+    });
+    if(m.instanceColor) m.instanceColor.needsUpdate=true;
+  });
+  if(SCENE.heatNums) SCENE.heatNums.visible=!!SCENE.heat;
+}
+
+/* ---------- カメラ ---------- */
+function resetCamera(hard){
+  const span=Math.max(S.cols,S.rows);
+  CAM.tdist=Math.min(CAM.max,Math.max(CAM.min,span*1.28+4.8));
+  CAM.tx=0; CAM.tz=0; CAM.ty=0.90;
+  CAM.taz=(S.cols>=17)?0.62:0.42;
+  CAM.tel=0.88;
+  if(hard){ CAM.dist=CAM.tdist; CAM.az=CAM.taz; CAM.el=CAM.tel; CAM.px=0; CAM.py=0; CAM.pz=0; }
+}
+function clampCamTarget(){
+  const hx=(S.cols-1)/2*TILE+1.2,hz=(S.rows-1)/2*TILE+1.2;
+  CAM.tx=Math.max(-hx,Math.min(hx,CAM.tx));
+  CAM.tz=Math.max(-hz,Math.min(hz,CAM.tz));
+}
+function updateCamera(){
+  const k=0.16;
+  CAM.az+=(CAM.taz-CAM.az)*k; CAM.el+=(CAM.tel-CAM.el)*k; CAM.dist+=(CAM.tdist-CAM.dist)*k;
+  CAM.px+=(CAM.tx-CAM.px)*k; CAM.py+=(CAM.ty-CAM.py)*k; CAM.pz+=(CAM.tz-CAM.pz)*k;
+  const ce=Math.cos(CAM.el),se=Math.sin(CAM.el);
+  let sx=0,sy=0,sz=0;
+  if(CAM.shake>0.002){
+    sx=(Math.random()-0.5)*CAM.shake;
+    sy=(Math.random()-0.5)*CAM.shake*0.6;
+    sz=(Math.random()-0.5)*CAM.shake;
+    CAM.shake*=0.84;
+  }else CAM.shake=0;
+  camera.position.set(CAM.px+CAM.dist*ce*Math.sin(CAM.az)+sx,CAM.py+CAM.dist*se+sy,CAM.pz+CAM.dist*ce*Math.cos(CAM.az)+sz);
+  camera.lookAt(CAM.px+sx*0.4,CAM.py+0.2+sy*0.4,CAM.pz+sz*0.4);
+}
+function panCamera(dx,dy){
+  const right=new THREE.Vector3(Math.cos(CAM.az),0,-Math.sin(CAM.az));
+  const fwd=new THREE.Vector3(Math.sin(CAM.az),0,Math.cos(CAM.az));
+  CAM.tx-=right.x*dx+fwd.x*dy; CAM.tz-=right.z*dx+fwd.z*dy;
+  clampCamTarget();
+}
+function bindCamera(canvas){
+  const ptrs=new Map();
+  let mode=null,startX=0,startY=0,lastX=0,lastY=0,startT=0,moved=0,pinch0=0;
+  function ndc(cx,cy){ return {x:(cx/window.innerWidth)*2-1,y:-(cy/window.innerHeight)*2+1}; }
+  canvas.addEventListener('pointerdown',function(ev){
+    ptrs.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
+    if(ptrs.size===1){
+      mode=(ev.button===2||ev.shiftKey)?'pan':'orbit';
+      startX=lastX=ev.clientX; startY=lastY=ev.clientY; startT=performance.now(); moved=0;
+      canvas.setPointerCapture&&canvas.setPointerCapture(ev.pointerId);
+    }else if(ptrs.size===2){
+      mode='two';
+      const a=Array.from(ptrs.values());
+      pinch0=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)||1;
+    }
+    unlockAudio();
+  });
+  canvas.addEventListener('pointermove',function(ev){
+    if(ptrs.has(ev.pointerId)) ptrs.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
+    if(!mode){ hoverInfo(ev.clientX,ev.clientY); return; }
+    const dx=ev.clientX-lastX,dy=ev.clientY-lastY;
+    lastX=ev.clientX; lastY=ev.clientY;
+    moved+=Math.abs(dx)+Math.abs(dy);
+    if(mode==='orbit'&&ptrs.size===1){
+      CAM.taz-=dx*0.0072;
+      CAM.tel=Math.max(0.12,Math.min(1.36,CAM.tel+dy*0.006));
+    }else if(mode==='pan'&&ptrs.size===1){
+      panCamera(dx*CAM.dist*0.0022,dy*CAM.dist*0.0022);
+    }else if(mode==='two'&&ptrs.size===2){
+      const a=Array.from(ptrs.values());
+      const d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)||1;
+      CAM.tdist=Math.max(CAM.min,Math.min(CAM.max,CAM.tdist*(pinch0/d)));
+      pinch0=d;
+      panCamera((ev.movementX||0)*CAM.dist*0.0018,(ev.movementY||0)*CAM.dist*0.0018);
+    }
+  });
+  function up(ev){
+    const wasMode=mode;
+    ptrs.delete(ev.pointerId);
+    if(ptrs.size===0) mode=null;
+    else if(ptrs.size===1){ mode='orbit'; const a=Array.from(ptrs.values())[0]; lastX=lastY=0; startX=a.x; startY=a.y; }
+    if(wasMode==='orbit'&&moved<9&&performance.now()-startT<520&&ev.button!==2){
+      onTap(ev.clientX,ev.clientY);
+    }
+  }
+  canvas.addEventListener('pointerup',up);
+  canvas.addEventListener('pointercancel',up);
+  canvas.addEventListener('contextmenu',function(ev){ ev.preventDefault(); });
+  canvas.addEventListener('wheel',function(ev){
+    ev.preventDefault();
+    CAM.tdist=Math.max(CAM.min,Math.min(CAM.max,CAM.tdist*(1+(ev.deltaY>0?0.12:-0.12))));
+  },{passive:false});
+  canvas.addEventListener('pointerleave',function(){ hideTip(); });
+}
+function pickAt(cx,cy){
+  if(!S||!SCENE.ready) return null;
+  rayc.setFromCamera({x:(cx/window.innerWidth)*2-1,y:-(cy/window.innerHeight)*2+1},camera);
+  const ug=[];
+  SCENE.units.forEach(function(g){ if(g.visible) ug.push(g); });
+  const hit=rayc.intersectObjects(ug,true)[0];
+  if(hit){
+    let o=hit.object;
+    while(o&&!(o.userData&&o.userData.unitId)) o=o.parent;
+    if(o){
+      const u=RULES.unitById(S,o.userData.unitId);
+      if(u) return {kind:'unit',id:u.id,x:u.x,y:u.y};
+    }
+  }
+  const tiles=Object.keys(instSolid).map(function(k){ return instSolid[k]; });
+  if(instWater) tiles.push(instWater);
+  const th=rayc.intersectObjects(tiles,false)[0];
+  if(th&&th.object.userData.cells){
+    const c=th.object.userData.cells[th.instanceId];
+    if(c){
+      const u=RULES.unitAt(S,c[0],c[1]);
+      return {kind:u?'unit':'tile',x:c[0],y:c[1],id:u?u.id:null};
+    }
+  }
+  return null;
+}
+function focusTile(x,y){
+  CAM.tx=tileX(x)*0.6; CAM.tz=tileZ(y)*0.6;
+  clampCamTarget();
+}
+
+/* ---------- ホバー情報 ---------- */
+const tipEl=()=>document.getElementById('tip');
+function hideTip(){
+  const el=tipEl(); if(el){ el.classList.remove('on'); el.textContent=''; }
+  if(hoverBox) hoverBox.visible=false;
+}
+function hoverInfo(cx,cy){
+  const el=tipEl(); if(!el) return;
+  const p=pickAt(cx,cy);
+  if(!p||p.x===undefined){ hideTip(); return; }
+  if(hoverBox){
+    hoverBox.visible=true;
+    hoverBox.position.set(tileX(p.x),topY(p.x,p.y)+0.045,tileZ(p.y));
+  }
+  const tl=S.tiles[p.y][p.x],info=RULES.TERRAIN[tl.t];
+  let s='<b>'+tname(tl.t)+'・'+t('c_height')+' '+tl.h+'</b>';
+  s+='<br>'+t('c_cover')+' +'+info.def+' / '+t('c_move')+' '+(isFinite(info.cost)?info.cost:'—');
+  const u=RULES.unitAt(S,p.x,p.y);
+  if(u){
+    const A=RULES.TYPES[u.type];
+    s+='<br>'+uname(u.type)+' '+u.hp+'/'+A.hp+' / '+t('c_atk')+' '+A.atk;
+  }else if(tl.t==='village') s+='<br>+'+info.income+' '+t('k_coins');
+  else if(tl.t==='shrine') s+='<br>+'+info.income+' '+t('k_coins')+'<br>'+t('tip_shrine');
+  el.innerHTML=s;
+  el.classList.add('on');
+  const w=el.offsetWidth||180,h=el.offsetHeight||44;
+  el.style.left=Math.min(window.innerWidth-w-8,Math.max(6,cx+14))+'px';
+  el.style.top=Math.max(6,Math.min(window.innerHeight-h-8,cy+14))+'px';
+}
+
+/* ---------- アニメーション・パーティクル演出 ---------- */
+function onceRes(res){
+  let done=false;
+  return function(){ if(done) return; done=true; res(); };
+}
+function spawnParticles(wx,wy,wz,color,count,speed,life,size,grav){
+  if(SCENE.instant||!scene) return;
+  const n=count||10, sp=speed||2.2, lf=life||480, sz=size||0.06, gr=(grav===undefined?4.5:grav);
+  const geo=new THREE.BoxGeometry(sz,sz,sz);
+  for(let i=0;i<n;i++){
+    const mat=new THREE.MeshBasicMaterial({color:color,transparent:true,opacity:1});
+    const m=new THREE.Mesh(geo,mat);
+    m.position.set(wx,wy,wz);
+    const ang=Math.random()*Math.PI*2, spd=sp*(0.45+Math.random()*0.75);
+    scene.add(m);
+    SCENE.particles.push({
+      mesh:m, t0:performance.now(), dur:lf*(0.75+Math.random()*0.5),
+      vx:Math.cos(ang)*spd, vy:sp*(0.4+Math.random()*0.8), vz:Math.sin(ang)*spd,
+      grav:gr
+    });
+  }
+}
+function animRing(x,y,color,maxScale,dur){
+  if(SCENE.instant||!scene) return;
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(0.32,0.045,6,20),
+    new THREE.MeshBasicMaterial({color:color,transparent:true,opacity:0.95}));
+  ring.rotation.x=-Math.PI/2;
+  ring.position.set(tileX(x),topY(x,y)+0.08,tileZ(y));
+  scene.add(ring);
+  SCENE.anims.push({id:null,t0:performance.now(),dur:dur||380,kind:'ring',maxS:maxScale||2.1,obj:ring,res:null});
+}
+function animMove(u,fx0,fy0,tx,ty,dur){
+  const d=dur||300;
+  return new Promise(function(res){
+    const g=SCENE.units.get(u.id);
+    if(!g||SCENE.instant){ res(); return; }
+    const from={x:tileX(fx0),z:tileZ(fy0),y:topY(fx0,fy0)};
+    const to={x:tileX(tx),z:tileZ(ty),y:topY(tx,ty)};
+    spawnParticles(from.x,from.y+0.08,from.z,0xa8b89a,5,1.1,320,0.045,2.0);
+    const finish=onceRes(res);
+    SCENE.anims.push({id:u.id,t0:performance.now(),dur:d,from:from,to:to,kind:'move',res:finish});
+    setTimeout(finish,d+900);            // rAFが止まっても手番が固まらない保険
+  });
+}
+function animAttack(u,tx,ty){
+  return new Promise(function(res){
+    const g=SCENE.units.get(u.id);
+    if(!g||SCENE.instant){ res(); return; }
+    const from={x:tileX(u.x),z:tileZ(u.y),y:topY(u.x,u.y)};
+    const to={x:tileX(tx),z:tileZ(ty),y:topY(tx,ty)};
+    const finish=onceRes(res);
+    sfx('atk',u.type);
+    if(u.type==='yu'){
+      // 弓兵：放物線を描く矢の飛翔
+      const arrow=new THREE.Mesh(new THREE.BoxGeometry(0.05,0.05,0.34),
+        new THREE.MeshBasicMaterial({color:0xffe494}));
+      arrow.position.set(from.x,from.y+0.55,from.z);
+      scene.add(arrow);
+      SCENE.anims.push({id:u.id,t0:performance.now(),dur:260,kind:'arrow',
+        from:{x:from.x,y:from.y+0.55,z:from.z},to:{x:to.x,y:to.y+0.45,z:to.z},obj:arrow,res:finish});
+      setTimeout(finish,1100);
+      return;
+    }
+    SCENE.anims.push({id:u.id,t0:performance.now(),dur:260,kind:'lunge',from:from,to:to,res:finish});
+    setTimeout(finish,1100);
+  });
+}
+function animSpawn(u){
+  if(SCENE.instant) return Promise.resolve();
+  const g=SCENE.units.get(u.id);
+  if(!g) return Promise.resolve();
+  animRing(u.x,u.y,TEAM[u.side].light,1.8,360);
+  spawnParticles(tileX(u.x),topY(u.x,u.y)+0.25,tileZ(u.y),TEAM[u.side].light,10,1.6,450,0.055,-1.2);
+  SCENE.anims.push({id:u.id,t0:performance.now(),dur:320,kind:'spawn',res:null});
+  return Promise.resolve();
+}
+function animDie(x,y){
+  return new Promise(function(res){
+    if(SCENE.instant){ res(); return; }
+    CAM.shake=Math.max(CAM.shake,0.16);
+    spawnParticles(tileX(x),topY(x,y)+0.35,tileZ(y),0xff9d7a,14,2.8,520,0.07,4.2);
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(0.34,0.06,6,18),
+      new THREE.MeshBasicMaterial({color:0xffb4a0,transparent:true}));
+    ring.rotation.x=-Math.PI/2;
+    ring.position.set(tileX(x),topY(x,y)+0.1,tileZ(y));
+    scene.add(ring);
+    SCENE.anims.push({id:null,t0:performance.now(),dur:420,kind:'die',res:res,obj:ring});
+  });
+}
+function floatLabel(x,y,text,cls){
+  const el=document.createElement('div');
+  el.className='lbl '+(cls||'dmg');
+  el.textContent=text;
+  document.getElementById('labels').appendChild(el);
+  SCENE.labels.push({el:el,x:tileX(x),y:topY(x,y)+0.55,z:tileZ(y),t0:performance.now(),dur:1000});
+}
+function tick(){
+  requestAnimationFrame(tick);
+  if(!renderer) return;
+  const now=performance.now();
+  // アニメ
+  for(let i=SCENE.anims.length-1;i>=0;i--){
+    const a=SCENE.anims[i],k=Math.min(1,(now-a.t0)/a.dur);
+    if(a.kind==='move'){
+      const g=SCENE.units.get(a.id);
+      if(g){
+        const e=k<0.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+        g.position.x=a.from.x+(a.to.x-a.from.x)*e;
+        g.position.z=a.from.z+(a.to.z-a.from.z)*e;
+        g.position.y=a.from.y+(a.to.y-a.from.y)*e+Math.sin(Math.PI*k)*0.16;
+      }
+    }else if(a.kind==='lunge'){
+      const g=SCENE.units.get(a.id);
+      if(g){
+        const e=Math.sin(Math.PI*k)*0.36;
+        g.position.x=a.from.x+(a.to.x-a.from.x)*e;
+        g.position.z=a.from.z+(a.to.z-a.from.z)*e;
+      }
+    }else if(a.kind==='arrow'){
+      const x=a.from.x+(a.to.x-a.from.x)*k;
+      const z=a.from.z+(a.to.z-a.from.z)*k;
+      const arc=Math.sin(Math.PI*k)*1.15;
+      const y=a.from.y+(a.to.y-a.from.y)*k+arc;
+      a.obj.position.set(x,y,z);
+      const nk=Math.min(1,k+0.05);
+      const nx=a.from.x+(a.to.x-a.from.x)*nk, nz=a.from.z+(a.to.z-a.from.z)*nk;
+      const ny=a.from.y+(a.to.y-a.from.y)*nk+Math.sin(Math.PI*nk)*1.15;
+      a.obj.lookAt(nx,ny,nz);
+    }else if(a.kind==='spawn'){
+      const g=SCENE.units.get(a.id);
+      if(g){
+        const s=Math.min(1,0.2+k*0.8);
+        g.scale.setScalar(s);
+      }
+    }else if(a.kind==='die'||a.kind==='ring'){
+      const maxS=a.maxS||2.7;
+      const s=1+(maxS-1)*k;
+      a.obj.scale.setScalar(s);
+      a.obj.material.opacity=1-k;
+      a.obj.material.transparent=true;
+    }
+    if(k>=1){
+      if(a.kind==='move'){
+        spawnParticles(a.to.x,a.to.y+0.06,a.to.z,0xb0bfa0,4,0.9,260,0.04,2.0);
+      }
+      if(a.kind==='die'||a.kind==='ring'||a.kind==='arrow'){
+        if(a.kind==='arrow') spawnParticles(a.to.x,a.to.y,a.to.z,0xffe08a,6,1.8,300,0.045,3.5);
+        scene.remove(a.obj);
+        if(a.obj.geometry) a.obj.geometry.dispose();
+        if(a.obj.material) a.obj.material.dispose();
+      }
+      if(a.kind==='spawn'){ const g=SCENE.units.get(a.id); if(g) g.scale.setScalar(1); }
+      SCENE.anims.splice(i,1);
+      if(a.res) a.res();
+    }
+  }
+  // パーティクル更新
+  for(let i=SCENE.particles.length-1;i>=0;i--){
+    const p=SCENE.particles[i],dt=1/60,k=(now-p.t0)/p.dur;
+    if(k>=1){
+      scene.remove(p.mesh);
+      if(p.mesh.geometry) p.mesh.geometry.dispose();
+      if(p.mesh.material) p.mesh.material.dispose();
+      SCENE.particles.splice(i,1);
+      continue;
+    }
+    p.vy-=p.grav*dt;
+    p.mesh.position.x+=p.vx*dt;
+    p.mesh.position.y+=p.vy*dt;
+    p.mesh.position.z+=p.vz*dt;
+    p.mesh.rotation.x+=0.12; p.mesh.rotation.y+=0.15;
+    p.mesh.material.opacity=Math.max(0,1-k);
+    p.mesh.scale.setScalar(1-k*0.45);
+  }
+  // 旗・水面・望楼クリスタル・星空・塵・選択リング・攻撃ハイライト脈動
+  Object.keys(baseTowers).forEach(function(side){
+    const f=baseTowers[side].getObjectByName('flag');
+    if(f) f.rotation.y=Math.sin(now/380+(side==='p'?0:1.6))*0.52;
+  });
+  villageFlags.forEach(function(vf,i){
+    if(vf.mesh) vf.mesh.rotation.y=Math.sin(now/420+i*1.1)*0.22;
+  });
+  if(waterMat) waterMat.opacity=0.82+Math.sin(now/680)*0.06;
+  if(instWater) instWater.position.y=Math.sin(now/850)*0.012;
+  if(hlHit&&hlHit.visible) hlHit.material.opacity=0.76+Math.sin(now/180)*0.20;
+  if(propCrystals&&propCrystals.userData.bases){
+    const mtx=new THREE.Matrix4(),q=new THREE.Quaternion(),v=new THREE.Vector3(),s=new THREE.Vector3(1,1,1);
+    propCrystals.userData.bases.forEach(function(b,i){
+      q.setFromAxisAngle(new THREE.Vector3(0,1,0),now/900+i);
+      v.set(b[0],b[1]+0.70+Math.sin(now/600+i)*0.055,b[2]);
+      mtx.compose(v,q,s);
+      propCrystals.setMatrixAt(i,mtx);
+    });
+    propCrystals.instanceMatrix.needsUpdate=true;
+  }
+  if(SCENE.stars) SCENE.stars.rotation.y=now*0.000012;
+  if(SCENE.motes) SCENE.motes.rotation.y=-now*0.000045;
+  if(selRing&&selRing.visible){
+    const s=1+Math.sin(now/220)*0.065;
+    selRing.scale.set(s,s,1);
+    if(selRingOuter&&selRingOuter.visible){
+      const s2=1.02+Math.cos(now/220)*0.08;
+      selRingOuter.scale.set(s2,s2,1);
+    }
+  }
+  // カメラ更新＋カメラ距離に応じたユニット／本営プレートの視認サイズ自動調整＋待機揺れ
+  updateCamera();
+  const bScale=Math.max(0.86,Math.min(1.50,CAM.dist/20));
+  [RULES.P,RULES.E].forEach(function(side){
+    const sp=baseBadges[side];
+    if(sp) sp.scale.set(1.16*bScale,0.38*bScale,1);
+  });
+  SCENE.units.forEach(function(g){
+    if(g.userData.badge){
+      g.userData.badge.scale.set(0.96*bScale,0.42*bScale,1);
+    }
+    const body=g.userData.body;
+    if(body){
+      if(!g.userData.dim&&!SCENE.anims.some(function(a){ return a.id===g.userData.unitId; })){
+        const ph=(g.userData.unitId||0)*1.3;
+        body.scale.y=1.28*(1+Math.sin(now/440+ph)*0.024);
+      }else{
+        body.scale.y=1.28;
+      }
+    }
+  });
+  renderer.render(scene,camera);
+  for(let i=SCENE.labels.length-1;i>=0;i--){
+    const L=SCENE.labels[i],k=(now-L.t0)/L.dur;
+    if(k>=1){ if(L.el.parentNode) L.el.parentNode.removeChild(L.el); SCENE.labels.splice(i,1); continue; }
+    const v=new THREE.Vector3(L.x,L.y,L.z).project(camera);
+    if(v.z>1){ L.el.style.display='none'; continue; }
+    L.el.style.display='';
+    L.el.style.left=((v.x*0.5+0.5)*window.innerWidth)+'px';
+    L.el.style.top=((-v.y*0.5+0.5)*window.innerHeight-k*26)+'px';
+  }
+}
+
+/* ---------- ミニマップ ---------- */
+function drawMinimap(){
+  const cv=document.getElementById('miniCv');
+  if(!cv||!S) return;
+  const ctx=cv.getContext('2d'),n=Math.max(S.cols,S.rows),cell=Math.floor(128/n),ox=Math.floor((128-cell*S.cols)/2),oy=Math.floor((128-cell*S.rows)/2);
+  ctx.clearRect(0,0,128,128);
+  ctx.fillStyle='#0a1522'; ctx.fillRect(0,0,128,128);
+  for(let y=0;y<S.rows;y++) for(let x=0;x<S.cols;x++){
+    const tl=S.tiles[y][x];
+    const c=new THREE.Color(SCENE.heat?heatColor(tl.h):TERR_MAT[tl.t].color);
+    const k=0.68+0.11*tl.h;
+    ctx.fillStyle='#'+c.multiplyScalar(k).getHexString();
+    const px=ox+x*cell, py=oy+y*cell;
+    ctx.fillRect(px,py,cell,cell);
+    // 村・望楼・本営の陣営カラーを鮮明に表示
+    if(tl.t==='base'){
+      ctx.fillStyle=tl.owner===RULES.P?'#2ea2ff':'#ff4d42';
+      ctx.fillRect(px,py,cell,cell);
+      ctx.strokeStyle='#ffffff'; ctx.lineWidth=1;
+      ctx.strokeRect(px+0.5,py+0.5,Math.max(1,cell-1),Math.max(1,cell-1));
+    }else if(tl.t==='village'||tl.t==='shrine'){
+      ctx.fillStyle=tl.owner===RULES.P?'#2ea2ff':(tl.owner===RULES.E?'#ff4d42':'#f0d37a');
+      ctx.fillRect(px+1,py+1,Math.max(2,cell-2),Math.max(2,cell-2));
+    }
+  }
+  // 2段差以上の崖ラインをミニマップ上にも薄く描画
+  ctx.strokeStyle='rgba(255,204,88,0.65)'; ctx.lineWidth=1;
+  for(let y=0;y<S.rows;y++) for(let x=0;x<S.cols;x++){
+    const tl=S.tiles[y][x]; if(tl.t==='water') continue;
+    const px=ox+x*cell, py=oy+y*cell;
+    if(x+1<S.cols&&S.tiles[y][x+1].t!=='water'&&Math.abs(tl.h-S.tiles[y][x+1].h)>=2){
+      ctx.beginPath(); ctx.moveTo(px+cell,py); ctx.lineTo(px+cell,py+cell); ctx.stroke();
+    }
+    if(y+1<S.rows&&S.tiles[y+1][x].t!=='water'&&Math.abs(tl.h-S.tiles[y+1][x].h)>=2){
+      ctx.beginPath(); ctx.moveTo(px,py+cell); ctx.lineTo(px+cell,py+cell); ctx.stroke();
+    }
+  }
+  // ユニット（高コントラスト＋選択ユニットに金枠）
+  S.units.forEach(function(u){
+    const cx=ox+(u.x+0.5)*cell, cy=oy+(u.y+0.5)*cell, rad=Math.max(2.6,cell*0.40);
+    ctx.fillStyle=u.side===RULES.P?'#4ec4ff':'#ff5a4f';
+    ctx.strokeStyle='#07101c'; ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.arc(cx,cy,rad,0,6.284); ctx.fill(); ctx.stroke();
+    if(S.sel===u.id){
+      ctx.strokeStyle='#ffe46b'; ctx.lineWidth=1.8;
+      ctx.beginPath(); ctx.arc(cx,cy,rad+1.8,0,6.284); ctx.stroke();
+    }
+  });
+}
+function bindMinimap(){
+  const cv=document.getElementById('miniCv');
+  if(!cv) return;
+  function go(ev){
+    const r=cv.getBoundingClientRect(),n=Math.max(S.cols,S.rows),cell=Math.floor(128/n);
+    const ox=(128-cell*S.cols)/2,oy=(128-cell*S.rows)/2;
+    const gx=Math.floor(((ev.clientX-r.left)*(128/r.width)-ox)/cell);
+    const gy=Math.floor(((ev.clientY-r.top)*(128/r.height)-oy)/cell);
+    if(gx<0||gy<0||gx>=S.cols||gy>=S.rows) return;
+    focusTile(gx,gy);
+    if(ev.type==='click'){
+      const u=RULES.unitAt(S,gx,gy);
+      if(u&&u.side===RULES.P&&S.phase===RULES.P&&!S.busy&&!S.over){ selectUnit(u.id); }
+      else onTapTile(gx,gy);
+    }
+  }
+  cv.addEventListener('click',go);
+  cv.addEventListener('pointermove',function(ev){ if(ev.buttons===1) go(ev); });
+}
+
+/* =====================================================================
+   4. ゲームフロー・UI・保存・多言語
+   ===================================================================== */
+const LS_G='skyridge.game.v2', LS_P='skyridge.profile.v2';
+let S=null, PENDING_AI=false, PROF={lang:null,sound:true,bgm:true,diff:'normal',stage:'hill',wins:0,losses:0,cleared:{},best:{}};
+const SAVE_STAMP='skyridge.saved';
+function delay(ms){ return new Promise(function(r){ setTimeout(r,ms); }); }
+function sideName(k){ return t(k===RULES.P?'sideP':'sideE'); }
+function lsGet(k){ try{ return window.localStorage.getItem(k); }catch(e){ return null; } }
+function lsSet(k,v){ try{ window.localStorage.setItem(k,v); return true; }catch(e){ return false; } }
+function lsDel(k){ try{ window.localStorage.removeItem(k); }catch(e){} }
+function loadProfile(){
+  const raw=lsGet(LS_P);
+  if(!raw) return PROF;
+  try{
+    const d=JSON.parse(raw);
+    if(d&&typeof d==='object') PROF=Object.assign(PROF,d);
+  }catch(e){}
+  if(!RULES.stageDef(PROF.stage)) PROF.stage=RULES.STAGES[0].key;
+  return PROF;
+}
+function saveProfile(){ lsSet(LS_P,JSON.stringify(PROF)); }
+function saveGame(quiet){
+  if(!S) return;
+  if(!lsSet(LS_G,JSON.stringify(RULES.serialize(S)))) return;
+  if(quiet) return;
+  const tag=document.getElementById('saveTag');
+  if(tag){ tag.textContent=t('saved'); tag.classList.add('on'); setTimeout(function(){ tag.classList.remove('on'); },1100); }
+}
+function loadGameRaw(){
+  const raw=lsGet(LS_G);
+  if(!raw) return null;
+  try{ return RULES.deserialize(JSON.parse(raw)); }catch(e){ return null; }
+}
+
+/* ---------- ログ ---------- */
+function logLine(k,p){ S.log.unshift({k:k,p:p||null}); if(S.log.length>3) S.log.length=3; }
+function renderLog(){
+  const el=document.getElementById('log');
+  if(!el||!S) return;
+  el.innerHTML=S.log.map(function(L){ return '<div>'+esc(t(L.k,L.p))+'</div>'; }).join('');
+}
+function esc(s){
+  return (''+s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+/* ---------- イベント適用（ログ・音・表示） ---------- */
+async function applyEvents(evs){
+  const fx=[];
+  (evs||[]).forEach(function(e){
+    if(e.k) logLine(e.k,e.p);
+    if(e.sfx&&e.sfx!=='atk') sfx(e.sfx);
+    if(e.sfx==='base') CAM.shake=Math.max(CAM.shake,0.22);
+    if(e.fx){
+      floatLabel(e.fx.x,e.fx.y,e.fx.text,e.fx.cls);
+      if(e.fx.cls==='dmg'){
+        spawnParticles(tileX(e.fx.x),topY(e.fx.x,e.fx.y)+0.35,tileZ(e.fx.y),0xffcc77,8,2.2,340,0.05,4.0);
+        CAM.shake=Math.max(CAM.shake,0.08);
+      }else if(e.fx.cls==='cap'){
+        animRing(e.fx.x,e.fx.y,0xffe494,2.0,420);
+        spawnParticles(tileX(e.fx.x),topY(e.fx.x,e.fx.y)+0.3,tileZ(e.fx.y),0xffe494,10,1.8,480,0.055,-1.5);
+      }else if(e.fx.cls==='heal'){
+        spawnParticles(tileX(e.fx.x),topY(e.fx.x,e.fx.y)+0.25,tileZ(e.fx.y),0x74e39b,6,1.1,420,0.045,-1.2);
+      }
+    }
+    if(e.kill){ fx.push(e.kill); floatLabel(e.kill.x,e.kill.y,'✕','kill'); }
+  });
+  if(fx.length){
+    for(const k of fx) animDie(k.x,k.y);
+    await delay(120);
+  }
+  syncUnits();
+  drawMinimap();
+}
+
+/* ---------- 盤面の描画 ---------- */
+function render(){
+  if(!S||!SCENE.ready) return;
+  const p=document.getElementById('hudP'),e=document.getElementById('hudE');
+  if(p){ p.innerHTML=hudHtml(RULES.P); p.classList.toggle('active',S.phase===RULES.P&&!S.over); }
+  if(e){ e.innerHTML=hudHtml(RULES.E); e.classList.toggle('active',S.phase===RULES.E&&!S.over); }
+  document.getElementById('turnNo').textContent=t('turn_n',{n:S.turn});
+  document.getElementById('phase').textContent=S.over?t('phase_over'):(S.phase===RULES.P?t('phase_you'):t('phase_enemy'));
+  document.getElementById('stageName').textContent=stageName(S.stage)+'・'+S.cols+'×'+S.rows;
+  renderLog();
+  renderRecruits();
+  renderCard();
+  syncUnits();
+  refreshOverlay();
+  drawMinimap();
+  const ub=document.getElementById('undoBtn'); if(ub) ub.disabled=!(S.phase===RULES.P&&!S.busy&&!S.over&&S.undo.length);
+  const eb=document.getElementById('endBtn');
+  if(eb){
+    const canEnd=(S.phase===RULES.P&&!S.busy&&!S.over);
+    eb.disabled=!canEnd;
+    const allActed=canEnd&&RULES.unitsOf(S,RULES.P).every(function(u){ return u.acted; });
+    eb.classList.toggle('ready-pulse',!!allActed);
+  }
+}
+function hudHtml(side){
+  const A=RULES.P===side;
+  const hp=Math.max(0,S.baseHp[side]),mx=(S.baseMax&&S.baseMax[side])||S.baseHp[side]||1;
+  return '<div class="sname">'+(A?t('hud_you'):t('hud_foe'))+'</div>'+
+    '<div class="stats">'+
+      '<span>'+t('k_coins')+' <b>'+S.coins[side]+'</b></span>'+
+      '<span>'+t('k_units')+' <b>'+RULES.unitsOf(S,side).length+'/'+(S.cap||8)+'</b></span>'+
+      '<span>'+t('k_villages')+' <b>'+RULES.countOf(S,side,'village')+'</b></span>'+
+      '<span>'+t('k_shrines')+' <b>'+RULES.countOf(S,side,'shrine')+'</b></span>'+
+    '</div>'+
+    '<div class="bar"><i style="width:'+Math.max(0,Math.min(100,hp/mx*100))+'%"></i></div>';
+}
+function renderRecruits(){
+  const box=document.getElementById('recruits');
+  if(!box||!S) return;
+  const myTurn=S.phase===RULES.P&&!S.busy&&!S.over;
+  const full=RULES.unitsOf(S,RULES.P).length>=(S.cap||8);
+  let h='';
+  RULES.UORDER.forEach(function(k){
+    const A=RULES.TYPES[k];
+    const off=!myTurn||full||S.coins[RULES.P]<A.cost;
+    h+='<button class="rec'+(S.summon===k?' on':'')+'" data-t="'+k+'"'+(off?' disabled':'')+'>'+
+       '<b>'+uglyph(k)+'</b><i>'+uname(k).slice(0,2)+'</i><span>'+A.cost+'</span></button>';
+  });
+  box.innerHTML=h;
+  const bs=box.querySelectorAll?box.querySelectorAll('button'):[];
+  for(let i=0;i<bs.length;i++){
+    bs[i].addEventListener('click',function(){
+      const k=bs[i].dataset.t;
+      if(!k||S.phase!==RULES.P||S.busy||S.over) return;
+      const A=RULES.TYPES[k];
+      if(S.coins[RULES.P]<A.cost){ logLine('log_nocoins',{u:k,cost:A.cost}); sfx('err'); renderLog(); return; }
+      if(RULES.unitsOf(S,RULES.P).length>=(S.cap||8)){ logLine('log_cap'); sfx('err'); renderLog(); return; }
+      S.summon=(S.summon===k)?null:k;
+      S.sel=null;
+      sfx('ui');
+      render();
+    });
+  }
+}
+function renderCard(){
+  const el=document.getElementById('card');
+  if(!el||!S) return;
+  const u=RULES.unitById(S,S.sel);
+  if(!u&&S.summon){
+    const A=RULES.TYPES[S.summon];
+    el.classList.add('on');
+    el.innerHTML='<h4>'+uname(S.summon)+'</h4><div class="kv"><span>'+t('c_cost')+' <b>'+A.cost+'</b></span>'+
+      '<span>'+t('c_move')+' <b>'+A.move+'</b></span><span>'+t('c_atk')+' <b>'+A.atk+'</b></span>'+
+      '<span>'+t('c_range')+' <b>'+A.range+'</b></span><span>'+t('c_hp')+' <b>'+A.hp+'</b></span></div>'+
+      '<div class="tip">'+t('card_summon')+'<br>'+t('tip_cliff')+'</div>';
+    return;
+  }
+  if(!u){ el.classList.remove('on'); el.innerHTML=''; return; }
+  const info=RULES.unitInfo(S,u),A=RULES.TYPES[u.type];
+  const tgs=RULES.targetsFrom(S,u,u.x,u.y);
+  let adv='';
+  if(tgs.length){
+    let best=tgs[0],bd=-999;
+    tgs.forEach(function(tt){
+      const tx=tt.kind==='unit'?tt.u.x:tt.x,ty=tt.kind==='unit'?tt.u.y:tt.y;
+      const d=RULES.dmgOf(S,u,tt);
+      if(d>bd){ bd=d; best={x:tx,y:ty}; }
+    });
+    const pct=RULES.heightPct(S,u,best.x,best.y);
+    adv='<br>'+(pct>0?t('hg_up',{p:pct}):(pct<0?t('hg_down',{p:pct}):t('hg_even')));
+  }
+  el.classList.add('on');
+  el.innerHTML='<h4>'+uname(u.type)+' <span style="opacity:.7">'+sideName(u.side)+'</span></h4>'+
+    '<div class="kv"><span>'+t('c_hp')+' <b>'+u.hp+'/'+info.max+'</b></span><span>'+t('c_atk')+' <b>'+A.atk+'</b></span>'+
+    '<span>'+t('c_move')+' <b>'+A.move+'</b></span><span>'+t('c_range')+' <b>'+info.range+'</b></span>'+
+    '<span>'+t('c_climb')+' <b>'+A.climb+'</b></span></div>'+
+    '<div class="kv"><span>'+t('c_terr')+' <b>'+tname(info.terrain)+'</b></span>'+
+    '<span>'+t('c_height')+' <b>'+info.height+'</b></span><span>'+t('c_cover')+' <b>+'+info.def+'</b></span></div>'+
+    '<div class="tip">'+(u.acted?t('card_spent'):t('card_move'))+adv+'</div>';
+}
+
+/* ---------- アンデュー ---------- */
+function snapshot(){
+  return JSON.stringify({units:S.units,tiles:S.tiles,coins:S.coins,baseHp:S.baseHp,baseMax:S.baseMax,log:S.log,turn:S.turn,nextId:S.nextId,phase:S.phase});
+}
+function pushUndo(){ S.undo.push(snapshot()); if(S.undo.length>25) S.undo.shift(); }
+function doUndo(){
+  if(!S||S.phase!==RULES.P||S.busy||S.over) return;
+  if(!S.undo.length) return;
+  const d=JSON.parse(S.undo.pop());
+  S.units=d.units; S.tiles=d.tiles; S.coins=d.coins; S.baseHp=d.baseHp; S.baseMax=d.baseMax; S.log=d.log;
+  if(Number.isInteger(d.turn)&&d.turn>=1) S.turn=d.turn;
+  if(Number.isInteger(d.nextId)&&d.nextId>=1) S.nextId=d.nextId;
+  if(d.phase===RULES.P||d.phase===RULES.E) S.phase=d.phase;
+  S.sel=null; S.summon=null;
+  logLine('log_undo');
+  SCENE.units.forEach(function(g){ scene.remove(g); disposeGroup(g); });
+  SCENE.units.clear();
+  sfx('ui');
+  render();
+}
+
+/* ---------- 手番 ---------- */
+function checkOver(){
+  const res=RULES.checkEnd(S);
+  if(res&&!S.over){ finish(res); return true; }
+  return !!S.over;
+}
+function finish(res){
+  S.over=res;
+  S.busy=false;
+  if(res.winner===RULES.P){
+    PROF.wins++;
+    PROF.cleared[S.stage]=1;
+    const b=PROF.best[S.stage];
+    if(!b||S.turn<b) PROF.best[S.stage]=S.turn;
+  }else PROF.losses++;
+  saveProfile();
+  lsDel(LS_G);
+  sfx(res.winner===RULES.P?'win':'lose');
+  render();
+  renderOver();
+  openOverlay('overOv');
+}
+async function endTurn(){
+  if(!S||S.phase!==RULES.P||S.busy||S.over) return;
+  S.sel=null; S.summon=null; S.undo.length=0;
+  S.busy=true; S.phase=RULES.E;
+  const ev=RULES.startTurn(S,RULES.E,false);
+  await applyEvents(ev);
+  sfx('turnE');
+  render();
+  saveGame(true);
+  await delay(300);
+  await aiTurn();
+}
+async function aiTurn(){
+  const rnd=Math.random;
+  let guard=0;
+  while(RULES.unitsOf(S,RULES.E).length<(S.cap||8)&&guard++<7){
+    const r=RULES.aiRecruit(S,RULES.E,rnd);
+    if(!r) break;
+    await applyEvents(r.ev);
+    syncUnits(); animSpawn(r.unit);
+    sfx('summon');
+    render();
+    await delay(210);
+  }
+  const order=RULES.aiUnitOrder(S,RULES.E),rush=RULES.aiRushIds(S,RULES.E);
+  for(const u of order){
+    if(S.over) break;
+    if(!RULES.unitById(S,u.id)) continue;
+    const plan=RULES.aiPlan(S,u.id,rnd,{rush:rush});
+    if(plan.move){
+      const fx0=u.x,fy0=u.y,tl=S.tiles[plan.move.y][plan.move.x],dh=tl.h-S.tiles[fy0][fx0].h;
+      sfx(dh>0?'climb':'move');
+      await animMove(u,fx0,fy0,plan.move.x,plan.move.y,dh>0?380:300);
+      await applyEvents(RULES.moveUnit(S,u,plan.move.x,plan.move.y));
+      render();
+      await delay(80);
+    }
+    if(plan.attack&&!S.over){
+      const tgs=RULES.targetsFrom(S,u,u.x,u.y);
+      const tgt=plan.attack.kind==='unit'
+        ? tgs.find(function(tt){ return tt.kind==='unit'&&tt.u.id===plan.attack.u.id; })
+        : tgs.find(function(tt){ return tt.kind==='base'; });
+      if(tgt){
+        const tx=tgt.kind==='unit'?tgt.u.x:tgt.x,ty=tgt.kind==='unit'?tgt.u.y:tgt.y;
+        await animAttack(u,tx,ty);
+        await applyEvents(RULES.applyAttack(S,u,tgt,rnd));
+        render();
+        await delay(140);
+      }else u.acted=true;
+    }else if(!u.acted) u.acted=true;
+    if(checkOver()) break;
+  }
+  if(S.over){ S.busy=false; render(); return; }
+  S.turn++;
+  S.phase=RULES.P;
+  await applyEvents(RULES.startTurn(S,RULES.P,false));
+  sfx('turn');
+  S.busy=false;
+  render();
+  saveGame(true);
+}
+
+/* ---------- プレイヤー操作 ---------- */
+function selectUnit(id){
+  if(!S||S.phase!==RULES.P||S.busy||S.over) return;
+  const u=RULES.unitById(S,id);
+  if(!u||u.side!==RULES.P) return;
+  S.summon=null;
+  S.sel=(S.sel===id)?null:id;
+  sfx(S.sel?'sel':'unsel');
+  if(S.sel) focusTile(u.x,u.y);
+  render();
+}
+async function onTapTile(x,y){
+  if(!S||S.busy||S.over||S.phase!==RULES.P) return;
+  if(S.summon){
+    const r=RULES.trySummon(S,RULES.P,S.summon,x,y);
+    if(r.ok){
+      pushUndo();
+      S.summon=null;
+      sfx('summon');
+      await applyEvents(r.ev);
+      syncUnits(); animSpawn(r.unit);
+      render();
+      saveGame();
+    }else{
+      sfx('err');
+      applyEvents(r.ev);
+      renderLog();
+    }
+    return;
+  }
+  const u=RULES.unitAt(S,x,y);
+  if(u&&u.side===RULES.P&&S.sel!==u.id){ selectUnit(u.id); return; }
+  const sel=RULES.unitById(S,S.sel);
+  if(!sel||sel.side!==RULES.P) return;
+  const hs=highlightSets();
+  const inList=function(list){ return list.some(function(c){ return c.x===x&&c.y===y; }); };
+  if(inList(hs.hit)&&!sel.acted){
+    const tgs=RULES.targetsFrom(S,sel,sel.x,sel.y);
+    const tgt=tgs.find(function(tt){
+      const tx=tt.kind==='unit'?tt.u.x:tt.x,ty=tt.kind==='unit'?tt.u.y:tt.y;
+      return tx===x&&ty===y;
+    });
+    if(tgt){
+      pushUndo();
+      await animAttack(sel,x,y);
+      await applyEvents(RULES.applyAttack(S,sel,tgt,Math.random));
+      if(!checkOver()){
+        const left=RULES.targetsFrom(S,sel,sel.x,sel.y);
+        if(!left.length) S.sel=null;
+        render();
+        saveGame(true);
+      }
+      return;
+    }
+  }
+  if(inList(hs.mv)&&!sel.moved){
+    pushUndo();
+    const fx0=sel.x,fy0=sel.y,dh=S.tiles[y][x].h-S.tiles[fy0][fx0].h;
+    sfx(dh>0?'climb':'move');
+    await animMove(sel,fx0,fy0,x,y,dh>0?400:300);
+    await applyEvents(RULES.moveUnit(S,sel,x,y));
+    const left=RULES.targetsFrom(S,sel,sel.x,sel.y);
+    if(!left.length) S.sel=null;
+    render();
+    saveGame(true);
+    return;
+  }
+  if(u&&u.side===RULES.P&&u.id===S.sel){ selectUnit(u.id); return; }
+  S.sel=null;
+  sfx('unsel');
+  render();
+}
+function onTap(cx,cy){
+  const p=pickAt(cx,cy);
+  if(p&&p.x!==undefined) onTapTile(p.x,p.y);
+}
+
+/* ---------- オーバーレイ ---------- */
+function openOverlay(id){ const el=document.getElementById(id); if(el) el.classList.remove('hidden'); }
+function closeOverlay(id){ const el=document.getElementById(id); if(el) el.classList.add('hidden'); }
+function newGame(diff,stageId){
+  const def=RULES.stageDef(stageId)||RULES.stageDef(PROF.stage)||RULES.STAGES[0];
+  S=RULES.createState({stage:def.key,diff:diff||'normal'});
+  SCENE.units.forEach(function(g){ scene.remove(g); disposeGroup(g); });
+  SCENE.units.clear();
+  buildBoard();
+  logLine('log_start');
+  RULES.startTurn(S,RULES.P,true);
+  PROF.diff=S.diff; PROF.stage=def.key; saveProfile();
+  closeOverlay('overOv'); closeOverlay('startOv'); closeOverlay('stageOv');
+  sfx('turn');
+  render();
+  saveGame(true);
+}
+function stageUnlocked(i){
+  if(i<=0) return true;
+  return !!PROF.cleared[RULES.STAGES[i-1].key];
+}
+function anyLocked(){
+  for(let i=0;i<RULES.STAGES.length;i++) if(!stageUnlocked(i)) return true;
+  return false;
+}
+function renderStages(){
+  const box=document.getElementById('stList');
+  if(!box) return;
+  let h='';
+  RULES.STAGES.forEach(function(st,i){
+    const lock=!stageUnlocked(i);
+    const cur=!!S&&S.stage===st.key&&!S.over;
+    let right='';
+    if(lock) right=t('locked');
+    else if(PROF.best[st.key]) right=t('best',{n:PROF.best[st.key]});
+    else if(PROF.cleared[st.key]) right=t('cleared');
+    if(cur) right=t('now');
+    h+='<button class="stcard'+(cur?' cur':'')+'" data-k="'+st.key+'"'+(lock?' disabled':'')+'>'+
+       '<span class="num">'+(i+1)+'</span><span class="txt"><span class="nm">'+stageName(st.key)+
+       '</span><span class="ds">'+t('d_'+st.key)+'</span></span>'+
+       '<span class="sz">'+st.size+'×'+st.size+'</span><span class="bd">'+right+'</span></button>';
+  });
+  box.innerHTML=h;
+  const bs=box.querySelectorAll?box.querySelectorAll('button'):[];
+  for(let i=0;i<bs.length;i++){
+    bs[i].addEventListener('click',function(){
+      const k=bs[i].dataset.k;
+      if(!k) return;
+      closeOverlay('stageOv'); closeOverlay('startOv'); closeOverlay('overOv');
+      newGame(document.getElementById('diffSel').value,k);
+    });
+  }
+  const note=document.getElementById('saveNote');
+  if(note) note.textContent=t('save_note')+(anyLocked()?' '+t('locked_note'):'');
+}
+function renderOver(){
+  if(!S||!S.over) return;
+  const win=S.over.winner===RULES.P;
+  const big=document.getElementById('bigResult'),msg=document.getElementById('overMsg');
+  if(big){ big.textContent=t(win?'won':'lost'); big.style.color=win?'#8fe3b4':'#f0a08a'; }
+  if(msg) msg.textContent=t('over_line',{reason:t(S.over.k,S.over.p),n:S.turn});
+  const nb=document.getElementById('nextBtn');
+  if(nb){
+    const i=RULES.stageIndex(S.stage);
+    const nxt=RULES.STAGES[i+1];
+    nb.disabled=!nxt;
+  }
+}
+function showStart(save){
+  const info=document.getElementById('startInfo');
+  if(info) info.textContent=t('start_info',{stage:stageName(save.stage),turn:save.turn});
+  openOverlay('startOv');
+}
+
+/* ---------- 言語 ---------- */
+const I18N_IDS=[['endBtn','btn_end'],['undoBtn','btn_undo'],['helpBtn','btn_help'],['newBtn','btn_new'],
+  ['closeHelp','btn_close'],['stageBtn','btn_stage'],['againBtn','btn_again'],['nextBtn','btn_next'],
+  ['freshBtn','btn_fresh'],['wipeBtn','btn_wipe'],['closeStage','btn_close'],['pickStageBtn','btn_pickstage'],
+  ['resumeBtn','btn_continue'],['restartBtn','btn_newgame']];
+function setText(id,key){ const el=document.getElementById(id); if(el) el.textContent=t(key); }
+function setLang(l){
+  if(!I18N[l]) return;
+  LANG=l; PROF.lang=l; saveProfile();
+  const ls=document.getElementById('langSel'); if(ls) ls.value=l;
+  applyLang();
+  if(S&&!S.over) saveGame(true);
+}
+function applyLang(){
+  if(!I18N[LANG]) LANG='ja';
+  try{ document.documentElement.lang=LANG; }catch(e){}
+  try{ document.title=t('app_title'); }catch(e){}
+  I18N_IDS.forEach(function(pair){ setText(pair[0],pair[1]); });
+  const ds=document.getElementById('diffSel');
+  if(ds&&ds.options) for(let i=0;i<ds.options.length;i++) ds.options[i].textContent=diffLabel(ds.options[i].value);
+  if(document.querySelectorAll){
+    const nodes=document.querySelectorAll('[data-i18n]');
+    for(let i=0;i<nodes.length;i++){
+      const key=nodes[i].getAttribute('data-i18n');
+      if(key) nodes[i].textContent=t(key);
+    }
+  }
+  const hb=document.getElementById('helpBody'); if(hb) hb.innerHTML=helpHtml();
+  const lt=document.getElementById('loadTitle'); if(lt) lt.textContent=t('load_title');
+  soundLabel();
+  bgmLabel();
+  renderStages();
+  if(S&&!S.over) renderOver();
+  if(S) render();
+}
+
+/* ---------- UI 配線 ---------- */
+function toggleHeat(){
+  SCENE.heat=!SCENE.heat;
+  const b=document.getElementById('heatBtn');
+  if(b){ b.setAttribute('aria-pressed',SCENE.heat?'true':'false'); b.title=t(SCENE.heat?'heat_on':'heat_off'); b.style.color=SCENE.heat?'#ffd479':''; }
+  refreshTileColors();
+  drawMinimap();
+  sfx('ui');
+}
+function wireUI(){
+  const $=function(id){ return document.getElementById(id); };
+  $('endBtn').addEventListener('click',function(){ sfx('ui'); endTurn(); });
+  $('undoBtn').addEventListener('click',function(){ sfx('ui'); doUndo(); });
+  $('helpBtn').addEventListener('click',function(){ sfx('ui'); openOverlay('helpOv'); });
+  $('closeHelp').addEventListener('click',function(){ sfx('ui'); closeOverlay('helpOv'); });
+  $('stageBtn').addEventListener('click',function(){ sfx('ui'); renderStages(); openOverlay('stageOv'); });
+  $('closeStage').addEventListener('click',function(){ sfx('ui'); closeOverlay('stageOv'); });
+  $('wipeBtn').addEventListener('click',function(){
+    lsDel(LS_G); lsDel(LS_P);
+    PROF={lang:LANG,sound:SND.on,bgm:BGM.on,diff:'normal',stage:'hill',wins:0,losses:0,cleared:{},best:{}};
+    saveProfile(); renderStages(); sfx('err');
+    const note=document.getElementById('saveNote');
+    if(note) note.textContent=t('wipe_done');
+  });
+  $('newBtn').addEventListener('click',function(){ sfx('ui'); newGame($('diffSel').value,S?S.stage:PROF.stage); });
+  $('againBtn').addEventListener('click',function(){ sfx('ui'); newGame($('diffSel').value,S?S.stage:PROF.stage); });
+  $('freshBtn').addEventListener('click',function(){ sfx('ui'); newGame($('diffSel').value,S?S.stage:PROF.stage); });
+  $('nextBtn').addEventListener('click',function(){
+    const i=RULES.stageIndex(S?S.stage:PROF.stage),nxt=RULES.STAGES[i+1];
+    if(!nxt) return;
+    closeOverlay('overOv');
+    newGame($('diffSel').value,nxt.key);
+  });
+  $('resumeBtn').addEventListener('click',function(){
+    closeOverlay('startOv'); sfx('turn'); render();
+    if(PENDING_AI){
+      PENDING_AI=false;
+      S.busy=true; render();
+      setTimeout(function(){ aiTurn(); },350);
+    }
+  });
+  $('restartBtn').addEventListener('click',function(){ closeOverlay('startOv'); newGame($('diffSel').value,S?S.stage:PROF.stage); });
+  $('pickStageBtn').addEventListener('click',function(){ closeOverlay('startOv'); renderStages(); openOverlay('stageOv'); });
+  $('langSel').addEventListener('change',function(ev){ setLang(ev.target.value); });
+  $('diffSel').addEventListener('change',function(ev){
+    PROF.diff=ev.target.value; saveProfile(); sfx('ui');
+  });
+  $('soundBtn').addEventListener('click',function(){ setSound(!SND.on); });
+  $('bgmBtn').addEventListener('click',function(){ setBgm(!BGM.on); });
+  $('rotL').addEventListener('click',function(){ CAM.taz-=0.42; sfx('ui'); });
+  $('rotR').addEventListener('click',function(){ CAM.taz+=0.42; sfx('ui'); });
+  $('camUp').addEventListener('click',function(){ CAM.tdist=Math.max(CAM.min,CAM.tdist*0.82); sfx('ui'); });
+  $('camDown').addEventListener('click',function(){ CAM.tdist=Math.min(CAM.max,CAM.tdist*1.22); sfx('ui'); });
+  $('camReset').addEventListener('click',function(){ resetCamera(false); sfx('ui'); });
+  $('heatBtn').addEventListener('click',toggleHeat);
+  document.body.addEventListener('click',function(ev){
+    const tg=ev.target;
+    if(tg&&tg.closest&&tg.closest('button,select')) sfx('ui');
+  });
+  if(window.addEventListener) window.addEventListener('pagehide',function(){ if(S&&!S.over) saveGame(true); });
+  document.addEventListener('keydown',function(ev){
+    if(ev.key===' '){ ev.preventDefault(); endTurn(); }
+    else if(ev.key==='u'||ev.key==='U') doUndo();
+    else if(ev.key==='Escape'){ if(S){ S.sel=null; S.summon=null; render(); } }
+    else if(ev.key==='q'||ev.key==='Q') CAM.taz-=0.25;
+    else if(ev.key==='e'||ev.key==='E') CAM.taz+=0.25;
+    else if(ev.key==='h'||ev.key==='H') toggleHeat();
+    else if(ev.key==='ArrowLeft') panCamera(-1.2,0);
+    else if(ev.key==='ArrowRight') panCamera(1.2,0);
+    else if(ev.key==='ArrowUp') panCamera(0,-1.2);
+    else if(ev.key==='ArrowDown') panCamera(0,1.2);
+    else if(ev.key==='+'||ev.key==='=') CAM.tdist=Math.max(CAM.min,CAM.tdist*0.88);
+    else if(ev.key==='-') CAM.tdist=Math.min(CAM.max,CAM.tdist*1.14);
+  });
+}
+
+/* ---------- 起動 ---------- */
+async function boot(){
+  PROF=loadProfile();
+  LANG=detectLang(PROF.lang);
+  SND.on=PROF.sound!==false;
+  BGM.on=PROF.bgm!==false;
+  const ls=document.getElementById('langSel'); if(ls) ls.value=LANG;
+  const ds=document.getElementById('diffSel'); if(ds) ds.value=PROF.diff||'normal';
+  initScene();
+  bindMinimap();
+  wireUI();
+  let qs={};
+  try{ new URLSearchParams(location.search).forEach(function(v,k){ qs[k]=v; }); }catch(e){}
+  const forceStage=qs.stage&&RULES.stageDef(qs.stage)?qs.stage:null;
+  const save=forceStage?null:loadGameRaw();
+  if(save){
+    S=save;
+    buildBoard();
+    applyLang();
+    showStart(save);
+    lsSet(LS_G,JSON.stringify(RULES.serialize(S)));
+    if(S.phase===RULES.E&&!S.over) PENDING_AI=true;   // 敵手番の途中で終了したセーブ
+  }else{
+    newGame(PROF.diff||'normal',forceStage||PROF.stage);
+    applyLang();
+  }
+  document.getElementById('loadOv').classList.add('hidden');
+  if(qs.heat) toggleHeat();
+  if(qs.selftest||location.search.indexOf('selftest')>=0||location.search.indexOf('shot')>=0) selfTest();
+}
+/* ヘッドレス検証用の自己診断（?selftest=1 / ?shot=1&stage=canyon&heat=1） */
+async function selfTest(){
+  const out=document.createElement('pre');
+  out.id='selftest';
+  out.style.cssText='position:fixed;left:0;bottom:0;z-index:99;margin:0;font:10px/1.25 monospace;color:#9fe;background:rgba(0,0,0,.7);padding:4px;max-width:100%';
+  document.body.appendChild(out);
+  const SHOT=location.search.indexOf('shot')>=0;
+  SCENE.instant=true;
+  const R={ok:false,three:THREE.REVISION,stage:S.stage,size:S.cols+'x'+S.rows,units:S.units.length,
+           draws:0,tris:0,hl:0,moved:'',mi:'',aiTurns:0,turn:0,phase:'',problems:0,langs:'',saved:false,err:''};
+  const report=function(){
+    out.textContent='SELFTEST '+JSON.stringify(R);
+    document.title='SELFTEST '+(R.ok?'PASS':'FAIL');
+  };
+  try{
+    renderer.render(scene,camera);
+    R.draws=renderer.info.render.calls;
+    R.tris=renderer.info.render.triangles;
+    const u=RULES.unitsOf(S,RULES.P)[0];
+    selectUnit(u.id);
+    const hs=highlightSets();
+    R.hl=hs.mv.length;
+    const hi=hs.mv.slice().sort(function(a,b){ return b.cost-a.cost; })[0];
+    if(hi){
+      await onTapTile(hi.x,hi.y);
+      R.moved=hi.x+','+hi.y+' h'+S.tiles[hi.y][hi.x].h;
+      R.unitsAfterMove=S.units.length;
+    }
+    S.coins[RULES.P]=99;
+    render();
+    const sp=RULES.legalSummon(S,RULES.P,'mi');
+    if(sp.length){
+      await onTapTile(sp[0].x,sp[0].y);
+      R.mi=sp[0].x+','+sp[0].y+' h'+S.tiles[sp[0].y][sp[0].x].h;
+    }
+    if(SHOT){
+      let qs2={};
+      try{ new URLSearchParams(location.search).forEach(function(v,k){ qs2[k]=v; }); }catch(e){}
+      closeOverlay('startOv');
+      PENDING_AI=false;
+      const turns=Math.max(0,Math.min(6,+qs2.turns||0));
+      for(let i=0;i<turns;i++){
+        if(S.over) break;
+        const me=RULES.unitsOf(S,RULES.P).find(function(v){ return !v.acted; });
+        if(me){
+          const tg=RULES.targetsFrom(S,me,me.x,me.y);
+          if(tg.length) await onTapTile(tg[0].kind==='unit'?tg[0].u.x:tg[0].x,tg[0].kind==='unit'?tg[0].u.y:tg[0].y);
+        }
+        endTurn();
+        for(let k=0;k<400&&S.phase!==RULES.P;k++) await delay(40);
+      }
+      if(qs2.sel){
+        const keep=RULES.unitsOf(S,RULES.P).find(function(v){ return !v.acted; })||RULES.unitsOf(S,RULES.P)[0];
+        if(keep) selectUnit(keep.id);
+      }
+      if(qs2.ov) openOverlay(qs2.ov==='stage'?'stageOv':(qs2.ov==='over'?'overOv':'helpOv'));
+      if(qs2.lang&&I18N[qs2.lang]) setLang(qs2.lang);
+      if(qs2.help) document.getElementById('helpBody').innerHTML=helpHtml();
+      R.turn=S.turn; R.units=S.units.length; R.over=!!S.over;
+      R.ok=R.draws>0&&R.tris>0;
+      report();
+      return;
+    }
+    endTurn();
+    for(let i=0;i<400&&S.phase!==RULES.P;i++) await delay(40);
+    R.turn=S.turn; R.phase=S.phase; R.units=S.units.length;
+    R.problems=RULES.problems(S).length;
+    setLang('en'); R.langs=t('phase_you');
+    setLang('zh'); R.langs+='/'+t('phase_you');
+    setLang('ja');
+    saveGame(true);
+    R.saved=!!lsGet(LS_G);
+    R.ok=R.phase===RULES.P&&R.problems===0&&R.saved&&R.draws>0;
+  }catch(e){ R.err=(e&&e.message)||String(e); }
+  report();
+}
+boot();
+</script>
+</body>
+</html>
