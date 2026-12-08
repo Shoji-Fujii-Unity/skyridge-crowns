@@ -1055,7 +1055,7 @@ function hasLos(S,x0,y0,x1,y1){
   var lim=Math.max(h0,h1)+LOS_BLOCK;
   for(var i=1;i<n;i++){
     var x=Math.round(x0+dx*i/n),y=Math.round(y0+dy*i/n);
-    if(S.tiles[y][x].h>lim) return false;
+    if(S.tiles[y][x].h>=lim) return false;
   }
   return true;
 }

@@ -143,7 +143,7 @@ section('射線（视线）と見晴らし');
   ok(R.hasLos(S, 0, 1, 2, 1) === false, '間の高い山（h4）は射線を遮る');
   const S1b = JSON.parse(JSON.stringify(S));
   S1b.tiles[1][1].h = 3;
-  ok(R.hasLos(S1b, 0, 1, 2, 1) === true, '2段高いだけ（h3）は遮らない');
+  ok(R.hasLos(S1b, 0, 1, 2, 1) === false, '両端より2段高いマスは遮る');
   const S2 = JSON.parse(JSON.stringify(S));
   S2.tiles[1][1].h = 2;
   ok(R.hasLos(S2, 0, 1, 2, 1) === true, '高さ2は射手と同等なので遮らない');
